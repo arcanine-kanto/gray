@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# web-ifc WASM copied from node_modules by scripts/copy-wasm.mjs
+/public/wasm/

@@ -84,5 +84,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Some UI fonts turn an "x" between digits into "×" ("ifc2x3" -> "ifc2×3"). File names must show exactly as they are. */
+    font-feature-settings: "calt" 0;
   }
 }

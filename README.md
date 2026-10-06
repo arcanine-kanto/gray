@@ -5,8 +5,9 @@ A browser-based tool that checks an **IFC building model** against a configurabl
 life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
 (measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
 
-> **Status: Phase 1 of 8**: app shell, upload and tooling. The IFC parser, 3D viewer and rule
-> engine arrive in later phases. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> **Status: Phase 2 of 8**: IFC files load in the browser (web-ifc WASM) and render in 3D, with bundled
+> sample models. Data extraction, the rule engine and violation highlighting arrive in later phases.
+> See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/PHASE-2-REPORT.md`](docs/PHASE-2-REPORT.md) for test results.
 
 > **Rule values are placeholders.** Thresholds and clause references in this project are *not*
 > verified against the regulation text. Each is tracked in `docs/TODO-VERIFY.md` (created in Phase 4)
@@ -30,11 +31,20 @@ pnpm dev          # http://localhost:3000
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Development server |
+| `pnpm dev` | Development server (first copies `web-ifc.wasm` into `public/wasm/`) |
 | `pnpm build && pnpm start` | Production build and server (always test this before deploying) |
 | `pnpm typecheck` | TypeScript strict-mode check |
 | `pnpm lint` | ESLint, including the architecture-boundary rules below |
 | `pnpm test` | Vitest unit tests |
+
+The WebAssembly engine is copied from `node_modules` to `public/wasm/web-ifc.wasm` by `scripts/copy-wasm.mjs`
+(on install, and before `dev`/`build`). That folder is git-ignored. The IFC engine runs single-threaded, so no special
+cross-origin HTTP headers are required.
+
+## Sample models
+
+`public/samples/` holds four small IFC files from buildingSMART (CC BY 4.0), listed in the left panel. Sources,
+attributions and licences: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
 
 ## Tech stack
 

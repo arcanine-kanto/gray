@@ -1,15 +1,37 @@
 "use client";
 
 import { Building2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useRef, useState, type ReactNode } from "react";
 import { ResultsPanel } from "@/components/panels/results-panel";
 import { RulesPanel } from "@/components/panels/rules-panel";
 import { SamplesPanel } from "@/components/panels/samples-panel";
 import { UploadPanel, type SelectedFile } from "@/components/panels/upload-panel";
 import { ViewerEmptyState } from "@/components/panels/viewer-empty-state";
+import { ErrorState, LoadingState } from "@/components/panels/viewer-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
+
+// The viewer is client-only: three.js and WebGL need `window`, which does not exist during server rendering.
+const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
+  ssr: false,
+  loading: () => <LoadingState label="Starting 3D view…" percent={100} />,
+});
+
+type LoadState =
+  | { status: "idle" }
+  | { status: "loading"; stage: LoadStage | "reading" }
+  | { status: "ready"; result: LoadedIfc }
+  | { status: "error"; message: string };
+
+const STAGE_LABEL: Record<LoadStage | "reading", { label: string; percent: number }> = {
+  reading: { label: "Reading file…", percent: 10 },
+  initialising: { label: "Starting the IFC engine…", percent: 25 },
+  parsing: { label: "Parsing the IFC model…", percent: 50 },
+  geometry: { label: "Building 3D geometry…", percent: 80 },
+};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -26,6 +48,43 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 export function AppShell() {
   const [selected, setSelected] = useState<SelectedFile | null>(null);
+  const [load, setLoad] = useState<LoadState>({ status: "idle" });
+  // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
+  const runId = useRef(0);
+
+  async function startLoad(file: SelectedFile) {
+    const id = ++runId.current;
+    const isCurrent = () => id === runId.current;
+    setSelected(file);
+    setLoad({ status: "loading", stage: "reading" });
+    try {
+      const buffer = await file.file.arrayBuffer();
+      if (!isCurrent()) return;
+      // Imported on demand so web-ifc (and its WASM) is only ever loaded in the browser, and only when needed.
+      const { loadIfc } = await import("@/lib/ifc/load-ifc");
+      const result = await loadIfc(new Uint8Array(buffer), file.name, {
+        wasmPath: "/wasm/",
+        onProgress: (stage) => isCurrent() && setLoad({ status: "loading", stage }),
+      });
+      if (isCurrent()) setLoad({ status: "ready", result });
+    } catch (error) {
+      if (!isCurrent()) return;
+      console.error(error);
+      const friendly = error instanceof Error && error.name === "IfcLoadError";
+      setLoad({
+        status: "error",
+        message: friendly ? error.message : "Something unexpected went wrong while loading this file.",
+      });
+    }
+  }
+
+  function clear() {
+    runId.current++; // abandon any load in flight
+    setSelected(null);
+    setLoad({ status: "idle" });
+  }
+
+  const loading = load.status === "loading";
 
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
@@ -40,12 +99,16 @@ export function AppShell() {
 
       <main className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)_360px]">
         <aside aria-label="Model and rules" className="border-b lg:min-h-0 lg:border-r lg:border-b-0">
-          <ScrollArea className="h-full">
+          <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
             <div className="space-y-6 p-4">
               <Section title="1. Model">
-                <UploadPanel selected={selected} onSelect={setSelected} onClear={() => setSelected(null)} />
+                <UploadPanel selected={selected} onSelect={(file) => void startLoad(file)} onClear={clear} />
                 <Separator />
-                <SamplesPanel />
+                <SamplesPanel
+                  disabled={loading}
+                  onPick={(file) => void startLoad(file)}
+                  onError={(message) => setLoad({ status: "error", message })}
+                />
               </Section>
               <Separator />
               <Section title="2. Rules">
@@ -56,14 +119,22 @@ export function AppShell() {
         </aside>
 
         <section aria-label="3D viewer" className="min-h-72 border-b lg:min-h-0 lg:border-b-0">
-          <ViewerEmptyState fileName={selected?.name ?? null} />
+          {load.status === "ready" ? (
+            <ModelViewer meshes={load.result.meshes} />
+          ) : load.status === "loading" ? (
+            <LoadingState {...STAGE_LABEL[load.stage]} fileName={selected?.name} />
+          ) : load.status === "error" ? (
+            <ErrorState message={load.message} />
+          ) : (
+            <ViewerEmptyState />
+          )}
         </section>
 
         <aside aria-label="Results" className="lg:min-h-0 lg:border-l">
-          <ScrollArea className="h-full">
+          <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
             <div className="space-y-3 p-4">
               <Section title="3. Results">
-                <ResultsPanel />
+                <ResultsPanel result={load.status === "ready" ? load.result : null} />
               </Section>
             </div>
           </ScrollArea>
