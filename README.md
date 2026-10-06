@@ -5,7 +5,7 @@ A browser-based tool that checks an **IFC building model** against a configurabl
 life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
 (measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
 
-> **Status: v1 complete (Phase 8 of 8).** Load an IFC file (or the built-in non-compliant demo house) and the app checks five rules held as JSON data: door width,
+> **Status: v1 complete (Phase 8 of 8).** Load an IFC file (or try the built-in demo apartment) and the app checks five rules held as JSON data: door width,
 > habitable-room area, ceiling height, stair riser and tread, and window-to-floor ratio. Violations are red in the 3D viewer, each one explained (measured vs required, rule,
 > clause, where the number came from). Rules can be switched on or off and their thresholds edited live, and results export as CSV or JSON.
 > Documentation: [`docs/RULES.md`](docs/RULES.md) (what each rule does), [`docs/DECISIONS.md`](docs/DECISIONS.md) (why it is built this way),
@@ -45,12 +45,12 @@ cross-origin HTTP headers are required.
 
 ## Using it
 
-1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or pick the demo or a sample. A progress bar shows the stages and **Cancel** stops loading at once.
+1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or click the demo apartment. A progress bar shows the stages and **Cancel** stops loading at once.
 2. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
 3. **Results**: red elements in the 3D view are violations, green passed, grey was not checked. Click a red element or a table row to see the measured value, the required value, the rule, the clause and
    the source (IFC or estimated from geometry). Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
 
-The demo house is deliberately non-compliant (9 violations on 5 elements), so there is always something to see.
+The demo is a real two-storey apartment (the buildingSMART Duplex). With the placeholder rules it shows 6 violations: four 762 mm doors and two stair flights.
 
 ## Deploy to Vercel
 
@@ -58,7 +58,7 @@ Everything is client-side, so this is a plain Next.js project with no environmen
 
 1. Push the repository to GitHub and import it at <https://vercel.com/new>. Framework preset: **Next.js**. Leave the build and install commands as detected (`pnpm install`, `pnpm build`).
 2. Deploy. `web-ifc.wasm` is copied into `public/wasm/` by the `postinstall` script, so it is part of the build output.
-3. After the first deployment, open it and check, in the browser's network tab, that `/wasm/web-ifc.wasm` is **200** with `content-type: application/wasm`, then load the Duplex sample and the demo.
+3. After the first deployment, open it and check, in the browser's network tab, that `/wasm/web-ifc.wasm` is **200** with `content-type: application/wasm`, then click the demo apartment.
 
 What has been verified without Vercel: a clean clone with `pnpm install --frozen-lockfile && pnpm build` succeeds, the WASM file is copied, the worker chunk is emitted, and `next start` serves the WASM as `application/wasm`.
 **What has not been verified:** the deployment itself on Vercel (it needs your Vercel account).
@@ -72,10 +72,10 @@ What has been verified without Vercel: a clean clone with `pnpm install --frozen
 - Room classification (habitable or not) is by room name, using editable keyword lists.
 - One file at a time (if several are dropped, only the first is used).
 
-## Sample models
+## Demo model
 
-`public/samples/` holds five IFC files from buildingSMART (CC BY 4.0), listed in the left panel. Sources,
-attributions and licences: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
+`public/samples/` holds one IFC file, the buildingSMART **Duplex apartment** (CC BY 4.0), offered in the left panel. Source and licence: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
+Four more third-party files are used only by the tests and are not shipped: [`src/lib/ifc/__fixtures__/third-party/LICENSES.md`](src/lib/ifc/__fixtures__/third-party/LICENSES.md).
 
 ## Tech stack
 
@@ -124,5 +124,5 @@ incomplete model data (see [4]); and the optional natural-language-to-rule stret
 
 ## Licences
 
-web-ifc is MPL-2.0. three.js and shadcn/ui are MIT. Sample IFC files (added in Phase 2) carry their own licences,
-listed in `public/samples/LICENSES.md`.
+web-ifc is MPL-2.0. three.js and shadcn/ui are MIT. The demo IFC file and the test-only IFC files carry their own licences,
+listed in `public/samples/LICENSES.md` and `src/lib/ifc/__fixtures__/third-party/LICENSES.md`.

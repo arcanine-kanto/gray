@@ -5,12 +5,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { sampleBytes } from "./__fixtures__/sample-files";
 import { computeBounds } from "./geometry";
 import { explainLoadFailure, IfcLoadError, loadIfc } from "./load-ifc";
 import { collectTransferables } from "./worker-protocol";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(path.join(__dirname, "__fixtures__", name)));
-const sample = (name: string) => new Uint8Array(readFileSync(path.join(process.cwd(), "public", "samples", name)));
+const sample = sampleBytes;
 const text = (s: string) => new TextEncoder().encode(s);
 
 function size(meshes: Parameters<typeof computeBounds>[0]) {

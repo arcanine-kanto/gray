@@ -32,7 +32,7 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
   if (!result || !report || !index) {
     return (
       <p className="text-sm text-muted-foreground">
-        No results yet. Load a model or try the demo: each violation is then listed here with the measured value, the required value and the rule it breaks.
+        No results yet. Load a model or try the demo apartment: each violation is then listed here with the measured value, the required value and the rule it breaks.
       </p>
     );
   }

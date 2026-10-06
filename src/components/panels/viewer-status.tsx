@@ -30,7 +30,7 @@ export function ErrorState({ message }: { message: string }) {
         <AlertTitle>Could not load this model</AlertTitle>
         <AlertDescription>
           <p>{message}</p>
-          <p className="mt-2">Try another file or one of the samples.</p>
+          <p className="mt-2">Try another file or the demo apartment.</p>
         </AlertDescription>
       </Alert>
     </div>

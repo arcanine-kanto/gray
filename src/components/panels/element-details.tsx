@@ -56,7 +56,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
             <strong>{formatValue(violation.required, violation.unit)}</strong>.
           </p>
           <p className="text-xs text-muted-foreground">
-            {violation.valueSource === "ifc" ? "Value is written in the IFC file." : "Estimated from the 3D model, because the IFC file has no value."}
+            {violation.valueSource === "ifc" ? "Value is written in the IFC file." : "Estimated from the 3D model, not read from the IFC file."}
           </p>
           <p className="text-xs text-muted-foreground">Code reference: {describeClause(violation.clauseRef).text}</p>
           <details className="text-xs text-muted-foreground">
@@ -72,7 +72,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </p>
       ))}
       {findings?.estimated && (
-        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D geometry, because the IFC file does not declare it.</p>
+        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D model, because the IFC file has no usable value for it.</p>
       )}
 
       {notes.map((note, index) => (

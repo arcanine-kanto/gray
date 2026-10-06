@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { boxMesh } from "@/lib/domain/fixtures/meshes";
+import { indexElements } from "@/lib/element-index";
 import { computeMeshMetrics } from "@/lib/ifc/geometry-dims";
-import { createDemoModel } from "./demo-model";
-import { indexElements } from "./element-index";
-import { defaultRuleDefinitions, runRules } from "./rules";
+import { defaultRuleDefinitions, runRules } from "@/lib/rules";
+import { boxMesh, fixtureMeshes } from "./meshes";
+import { nonCompliantModel } from "./models";
 
-describe("demo model", () => {
-  const demo = createDemoModel();
+/** The non-compliant mock house and its box meshes: test fixtures only (the app ships one real demo, the Duplex apartment). */
+describe("non-compliant fixture house with meshes", () => {
+  const building = nonCompliantModel();
+  const demo = { building, ...fixtureMeshes(building) };
 
   it("has a mesh for every element that has a box, and keeps spaces apart from drawable meshes", () => {
     const b = demo.building;
@@ -28,7 +30,7 @@ describe("demo model", () => {
     }
   });
 
-  it("running the rules on the demo gives its nine planted violations on five elements", () => {
+  it("running the rules on it gives its nine planted violations on five elements", () => {
     const report = runRules(demo.building, defaultRuleDefinitions(), "t");
     expect(report.violations).toHaveLength(9);
     expect([...new Set(report.violations.map((v) => v.elementId))].sort()).toEqual(["12", "13", "22", "23", "40"]);
@@ -41,15 +43,15 @@ describe("demo model", () => {
   });
 
   it("is a fresh object each time", () => {
-    const a = createDemoModel();
-    a.building.doors[0].declaredWidthMm = 1;
-    expect(createDemoModel().building.doors[0].declaredWidthMm).not.toBe(1);
+    const a = nonCompliantModel();
+    a.doors[0].declaredWidthMm = 1;
+    expect(nonCompliantModel().doors[0].declaredWidthMm).not.toBe(1);
   });
 });
 
 describe("element index", () => {
   it("looks up name, type, GlobalId and storey name for any element", () => {
-    const index = indexElements(createDemoModel().building);
+    const index = indexElements(nonCompliantModel());
     expect(index.get("22")).toEqual({ id: "22", name: "Bedroom 2 door", ifcType: "IfcDoor", ifcGlobalId: "GID-22", storeyName: "Ground floor" });
     expect(index.get("nope")).toBeUndefined();
   });

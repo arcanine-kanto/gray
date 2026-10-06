@@ -2,16 +2,15 @@
  * End to end: real IFC file -> parser -> normalized model -> rule engine.
  * Expected values are computed straight from the parsed model with simple filters (an independent oracle), not through the rule code.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { sampleBytes } from "@/lib/ifc/__fixtures__/sample-files";
 import { loadIfc, type LoadedIfc } from "@/lib/ifc/load-ifc";
 import { defaultRuleDefinitions } from "./config";
 import { runRules } from "./engine";
 
 const cache = new Map<string, Promise<LoadedIfc>>();
 const load = (file: string) => {
-  if (!cache.has(file)) cache.set(file, loadIfc(new Uint8Array(readFileSync(path.join(process.cwd(), "public", "samples", file))), file));
+  if (!cache.has(file)) cache.set(file, loadIfc(sampleBytes(file), file));
   return cache.get(file)!;
 };
 const resultOf = (report: ReturnType<typeof runRules>, ruleId: string) => report.results.find((r) => r.ruleId === ruleId)!;

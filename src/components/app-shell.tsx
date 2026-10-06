@@ -12,7 +12,6 @@ import { ErrorState, LoadingState } from "@/components/panels/viewer-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { createDemoModel } from "@/lib/demo-model";
 import { isAbortError } from "@/lib/ifc/load-in-worker";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
 import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
@@ -71,7 +70,7 @@ export function AppShell() {
   const [focusNonce, setFocusNonce] = useState(0);
   // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
   const runId = useRef(0);
-  // The load in flight, so a new load, the demo, or Cancel can stop it for real (this terminates the worker and frees its memory).
+  // The load in flight, so a new load, Clear, or Cancel can stop it for real (this terminates the worker and frees its memory).
   const abortRef = useRef<AbortController | null>(null);
 
   /** Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine. */
@@ -122,14 +121,6 @@ export function AppShell() {
         message: friendly ? error.message : "Something unexpected went wrong while loading this file.",
       });
     }
-  }
-
-  function startDemo() {
-    abortRef.current?.abort();
-    runId.current++; // abandon any load in flight
-    setSelected(null);
-    setSelectedId(null);
-    setLoad(check(createDemoModel()));
   }
 
   function clear() {
@@ -185,7 +176,6 @@ export function AppShell() {
                   disabled={loading}
                   onPick={(file) => void startLoad(file)}
                   onError={(message) => setLoad({ status: "error", message })}
-                  onDemo={startDemo}
                 />
               </Section>
               <Separator />

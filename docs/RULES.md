@@ -51,7 +51,7 @@ a room with no name at all cannot be classified and is "could not check".
 | `allowGeometryFallback` | on | Measure the area from the room volume when no `NetFloorArea` is declared. |
 
 **Area source, in order:** declared `NetFloorArea` → floor area measured from the room's volume (projected area of its bottom faces, so an L-shaped room is measured correctly) → *could not check*.
-In the bundled samples only the sports hall declares `NetFloorArea`; the Duplex relies entirely on the geometry fallback.
+In the real test files only the sports hall (a test-only file) declares `NetFloorArea`; the demo Duplex relies entirely on the geometry fallback.
 
 ## 3. Minimum ceiling height (`min-ceiling-height`)
 
