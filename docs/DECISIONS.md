@@ -41,8 +41,8 @@ The UI shows a banner, exports carry a `rule_verified` flag, an `-unverified` fi
 Why: small enough to explain line by line, and nothing renders when nothing changes. The priority fixes a real bug found in testing: a room's translucent volume was swallowing clicks meant for the door inside it.
 
 **12. Loading runs in a Web Worker, justified by measurement, and the viewer draws in batches.**
-Phase 2 decided "no worker" because nothing froze. Phase 7 measured a 16 MB file freezing the page for 9.6 s; the profile showed that a worker alone was not enough (three.js per-mesh costs dominated), so elements of the same status are merged into a few meshes, with a lookup from triangle to element so picking still works. Freeze fell to 0.26 s (16 MB) and 0.75 s (43 MB).
-Cancel terminates the worker, so it stops at once. Cost: parse has no sub-progress (one blocking WebAssembly call), and a 43 MB file still takes about 10.8 s.
+Phase 2 decided "no worker" because nothing froze. Phase 7 measured a 16 MB file freezing the page for 9.6 s; the profile showed that a worker alone was not enough (three.js per-mesh costs dominated), so elements of the same status are merged into a few meshes, with a lookup from triangle to element so picking still works. Freeze fell to about 0.3 s (16 MB) and 0.65 s (43 MB).
+Cancel terminates the worker, so it stops at once. Cost: parse has no sub-progress (one blocking WebAssembly call), and a 43 MB file still takes about 10 s.
 
 **13. Room volumes are used for the area/height fallback, but never drawn solid.** web-ifc skips `IfcSpace` by default, so spaces are streamed explicitly and kept out of the drawable list (drawn solid they would hide the building).
 

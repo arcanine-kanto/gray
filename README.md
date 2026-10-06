@@ -68,7 +68,7 @@ What has been verified without Vercel: a clean clone with `pnpm install --frozen
 - **Placeholder rule values** (see above): the results demonstrate the method, not legal compliance.
 - **Five rules only.** Corridor width, exit travel distance and natural-language rule creation are stretch items and are not built.
 - **Data-dependent.** A rule can only check what the IFC contains. Missing values are reported as "could not check", and estimates from geometry are labelled as such (they can overstate door widths, stair risers and window areas).
-- **Performance:** the page stays responsive on large files, but a 43 MB model still needs about 11 s to load; the parse step shows no sub-progress. Measured only on synthetic large files and software rendering ([`docs/PHASE-7-REPORT.md`](docs/PHASE-7-REPORT.md)).
+- **Performance:** the page stays responsive on large files, but a 43 MB model still needs about 10 s to load; the parse step shows no sub-progress. Measured only on synthetic large files and software rendering ([`docs/PHASE-7-REPORT.md`](docs/PHASE-7-REPORT.md)).
 - Room classification (habitable or not) is by room name, using editable keyword lists.
 - One file at a time (if several are dropped, only the first is used).
 
