@@ -1,0 +1,50 @@
+{
+  "rules": [
+    {
+      "id": "door-clear-width",
+      "name": "Door clear width",
+      "description": "Every door must have at least the minimum clear width.",
+      "category": "egress",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "minWidthMm": 800,
+        "clearWidthDeductionMm": 0,
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        { "key": "minWidthMm", "label": "Minimum clear width", "kind": "mm", "min": 0, "max": 5000, "step": 10, "help": "PLACEHOLDER value: verify against the regulation." },
+        { "key": "clearWidthDeductionMm", "label": "Frame allowance subtracted from OverallWidth", "kind": "mm", "min": 0, "max": 1000, "step": 5, "help": "IFC OverallWidth is the overall width, not the clear opening. 0 = use it as is." },
+        { "key": "allowGeometryFallback", "label": "Estimate width from the 3D model when the IFC has none", "kind": "boolean", "help": "Estimates usually include the frame, so they overstate the opening." }
+      ],
+      "evaluatorId": "door-clear-width"
+    },
+    {
+      "id": "habitable-room-min-area",
+      "name": "Habitable room minimum area",
+      "description": "Every habitable room must have at least the minimum floor area. A room counts as habitable by its name.",
+      "category": "room-size",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "minAreaMm2": 9000000,
+        "habitableKeywords": ["bedroom", "bed room", "living", "dining", "drawing", "study", "family room", "master"],
+        "excludeKeywords": ["toilet", "bath", "wc", "washroom", "kitchen", "store", "storage", "utility", "passage", "corridor", "hallway", "lobby", "foyer", "stair", "roof", "garage", "balcony", "terrace", "shaft", "lift", "closet", "pantry", "laundry"],
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        { "key": "minAreaMm2", "label": "Minimum floor area", "kind": "mm2", "min": 0, "max": 100000000, "step": 100000, "help": "PLACEHOLDER value (9.0 m2): verify against the regulation." },
+        { "key": "habitableKeywords", "label": "Room names that count as habitable", "kind": "text-list", "help": "A room is checked if its name contains one of these words." },
+        { "key": "excludeKeywords", "label": "Room names that are never checked", "kind": "text-list", "help": "Wins over the habitable list: a name containing any of these is not checked." },
+        { "key": "allowGeometryFallback", "label": "Measure the area from the 3D model when the IFC has none", "kind": "boolean", "help": "Uses the floor area of the room volume." }
+      ],
+      "evaluatorId": "habitable-room-min-area"
+    }
+  ]
+}
