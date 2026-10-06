@@ -1,27 +1,66 @@
+"use client";
+
+import { useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { indexElements } from "@/lib/element-index";
 import type { LoadedIfc } from "@/lib/ifc/load-ifc";
+import { indexReport, type ComplianceReport, type RuleDefinition } from "@/lib/rules";
+import { ElementDetails } from "./element-details";
 import { ExtractionSummary } from "./extraction-summary";
 import { ModelSummary } from "./model-summary";
+import { PlaceholderBanner } from "./placeholder-banner";
+import { ResultsSummary } from "./results-summary";
+import { SkippedList } from "./skipped-list";
+import { ViolationsTable } from "./violations-table";
 
-/**
- * Right-hand panel. Now: what the file contains (building data) and facts about the 3D model.
- * Phase 5 adds the violations table and details here.
- */
-export function ResultsPanel({ result }: { result: LoadedIfc | null }) {
-  if (!result) {
+interface ResultsPanelProps {
+  result: LoadedIfc | null;
+  report: ComplianceReport | null;
+  rules: readonly RuleDefinition[];
+  selectedId: string | null;
+  /** `focus: true` also flies the 3D camera to the element (used by clicks in the table, not by clicks in the 3D view). */
+  onSelect: (elementId: string | null, options?: { focus?: boolean }) => void;
+}
+
+/** Right-hand panel: violations (with details), the data the file provides, and facts about the 3D model. */
+export function ResultsPanel({ result, report, rules, selectedId, onSelect }: ResultsPanelProps) {
+  const elementInfo = useMemo(() => (result ? indexElements(result.building) : new Map()), [result]);
+  const index = useMemo(() => (report ? indexReport(report) : null), [report]);
+  const meshTypes = useMemo(() => new Map([...(result?.meshes ?? []), ...(result?.spaceMeshes ?? [])].map((m) => [m.elementId, m.ifcType])), [result]);
+
+  if (!result || !report || !index) {
     return (
       <p className="text-sm text-muted-foreground">
-        No results yet. Once a model is loaded and checked, each violation will be listed here with the measured
-        value, the required value and the rule it breaks.
+        No results yet. Load a model or try the demo: each violation is then listed here with the measured value, the required value and the rule it breaks.
       </p>
     );
   }
+
   return (
-    <Tabs defaultValue="data">
+    <Tabs defaultValue="violations">
       <TabsList className="w-full">
+        <TabsTrigger value="violations">Violations ({report.summary.violations})</TabsTrigger>
         <TabsTrigger value="data">Building data</TabsTrigger>
         <TabsTrigger value="model">3D model</TabsTrigger>
       </TabsList>
+
+      <TabsContent value="violations" className="space-y-4 pt-3">
+        <PlaceholderBanner rules={rules} />
+        <ResultsSummary report={report} />
+        {selectedId && (
+          <ElementDetails
+            elementId={selectedId}
+            info={elementInfo.get(selectedId) ?? null}
+            meshType={meshTypes.get(selectedId) ?? null}
+            findings={index.evaluated.get(selectedId)}
+            skipped={index.skipped.get(selectedId) ?? []}
+            notApplicable={index.notApplicable.get(selectedId) ?? []}
+            onClear={() => onSelect(null)}
+          />
+        )}
+        <ViolationsTable violations={report.violations} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+        <SkippedList index={index} info={elementInfo} onSelect={(id) => onSelect(id, { focus: true })} />
+      </TabsContent>
       <TabsContent value="data" className="pt-3">
         <ExtractionSummary building={result.building} report={result.report} />
       </TabsContent>

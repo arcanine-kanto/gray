@@ -1,0 +1,85 @@
+import { X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { ElementInfo } from "@/lib/element-index";
+import { formatValue, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
+import { SeverityLabel, SourceBadge } from "./violations-table";
+
+interface ElementDetailsProps {
+  elementId: string;
+  /** Facts from the building model, or null for an element outside the checked kinds (e.g. a slab). */
+  info: ElementInfo | null;
+  /** Fallback label from the 3D mesh when `info` is null. */
+  meshType: string | null;
+  findings: ElementFindings | undefined;
+  skipped: SkippedNote[];
+  notApplicable: RuleNote[];
+  onClear: () => void;
+}
+
+/** Everything the rules say about one selected element: what was measured, what is required, which clause, and where the number came from. */
+export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, onClear }: ElementDetailsProps) {
+  const title = info?.name ?? `${meshType ?? "Element"} #${elementId}`;
+  const nothing = !findings && skipped.length === 0 && notApplicable.length === 0;
+  return (
+    <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold break-words">{title}</h3>
+          <p className="text-xs text-muted-foreground">
+            {info?.ifcType ?? meshType ?? "Unknown type"}
+            {info?.storeyName ? ` · ${info.storeyName}` : ""}
+          </p>
+        </div>
+        <Button variant="ghost" size="icon" aria-label="Clear selection" onClick={onClear} className="size-7 shrink-0">
+          <X className="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+
+      {info && info.ifcGlobalId && (
+        <p className="text-xs break-all text-muted-foreground">
+          GlobalId: <span className="font-mono">{info.ifcGlobalId}</span>
+        </p>
+      )}
+
+      {findings?.violations.map((violation) => (
+        <div key={violation.ruleId} className="space-y-1 rounded-md border border-red-600/30 bg-red-600/5 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium">{violation.ruleName}</span>
+            <SeverityLabel severity={violation.severity} />
+          </div>
+          <p className="text-sm tabular-nums">
+            Measured <strong>{formatValue(violation.measured, violation.unit)}</strong>, needs {violation.comparison === "min" ? "at least" : "at most"}{" "}
+            <strong>{formatValue(violation.required, violation.unit)}</strong>
+          </p>
+          <p className="text-sm">{violation.message}</p>
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <SourceBadge source={violation.valueSource} />
+            <span>Clause: {violation.clauseRef}</span>
+          </p>
+        </div>
+      ))}
+
+      {findings?.passedRules.map((rule) => (
+        <p key={rule.ruleId} className="text-sm">
+          <Badge variant="secondary">Passes</Badge> {rule.ruleName}
+        </p>
+      ))}
+      {findings?.estimated && (
+        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D geometry, because the IFC file does not declare it.</p>
+      )}
+
+      {skipped.map((item) => (
+        <p key={item.ruleId} className="text-sm">
+          <Badge variant="outline">Could not check</Badge> {item.ruleName}: {item.reason}
+        </p>
+      ))}
+      {notApplicable.map((item) => (
+        <p key={item.ruleId} className="text-sm text-muted-foreground">
+          <Badge variant="outline">Not applicable</Badge> {item.ruleName}
+        </p>
+      ))}
+      {nothing && <p className="text-sm text-muted-foreground">No rule evaluates this kind of element.</p>}
+    </section>
+  );
+}

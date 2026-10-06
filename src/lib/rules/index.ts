@@ -18,3 +18,6 @@ export type {
   ValueSource,
   Violation,
 } from "./types";
+export { formatValue } from "./format";
+export { indexReport } from "./findings";
+export type { ElementFindings, ElementStatus, ReportIndex, RuleNote, SkippedNote } from "./findings";

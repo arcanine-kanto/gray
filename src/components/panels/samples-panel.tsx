@@ -9,10 +9,12 @@ interface SamplesPanelProps {
   disabled: boolean;
   onPick: (file: SelectedFile) => void;
   onError: (message: string) => void;
+  /** Load the built-in non-compliant mock house (no IFC file involved). */
+  onDemo: () => void;
 }
 
 /** Lists the bundled sample models. Picking one downloads it from our own site (static file) and loads it like an upload. */
-export function SamplesPanel({ disabled, onPick, onError }: SamplesPanelProps) {
+export function SamplesPanel({ disabled, onPick, onError, onDemo }: SamplesPanelProps) {
   async function pick(sample: SampleModel) {
     try {
       const response = await fetch(sampleUrl(sample));
@@ -27,7 +29,11 @@ export function SamplesPanel({ disabled, onPick, onError }: SamplesPanelProps) {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-medium text-muted-foreground">Or try a sample model</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">Or try a demo or sample model</h3>
+      <Button className="h-auto w-full flex-col items-start gap-0.5 py-2 text-left whitespace-normal" disabled={disabled} onClick={onDemo}>
+        <span className="text-sm font-medium">Demo: non-compliant house</span>
+        <span className="text-xs font-normal opacity-90">A mock building with planted defects: always shows violations.</span>
+      </Button>
       <ul className="space-y-2">
         {SAMPLES.map((sample) => (
           <li key={sample.id}>
