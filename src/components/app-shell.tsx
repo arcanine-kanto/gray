@@ -13,6 +13,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { createDemoModel } from "@/lib/demo-model";
+import { isAbortError } from "@/lib/ifc/load-in-worker";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
 import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
 import type { ViewerStatus } from "@/components/viewer/viewer-scene";
@@ -25,17 +26,25 @@ const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
 
 type LoadState =
   | { status: "idle" }
-  | { status: "loading"; stage: LoadStage | "reading" }
+  | { status: "loading"; stage: LoadStage | "reading"; fraction?: number }
   | { status: "ready"; result: LoadedIfc; report: ComplianceReport }
   | { status: "error"; message: string };
 
-const STAGE_LABEL: Record<LoadStage | "reading", { label: string; percent: number }> = {
-  reading: { label: "Reading file…", percent: 10 },
-  initialising: { label: "Starting the IFC engine…", percent: 25 },
-  parsing: { label: "Parsing the IFC model…", percent: 50 },
-  geometry: { label: "Building 3D geometry…", percent: 70 },
-  extracting: { label: "Reading building data…", percent: 90 },
-};
+/** Label and bar position for each loading step. Parsing is one blocking call with no sub-progress; geometry reports how far it is. */
+function stageProgress(stage: LoadStage | "reading", fraction?: number): { label: string; percent: number } {
+  switch (stage) {
+    case "reading":
+      return { label: "Reading file…", percent: 5 };
+    case "initialising":
+      return { label: "Starting the IFC engine…", percent: 12 };
+    case "parsing":
+      return { label: "Parsing the IFC model…", percent: 20 };
+    case "geometry":
+      return { label: "Building 3D geometry…", percent: 30 + 50 * (fraction ?? 0) };
+    case "extracting":
+      return { label: "Reading building data…", percent: 90 };
+  }
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -62,6 +71,8 @@ export function AppShell() {
   const [focusNonce, setFocusNonce] = useState(0);
   // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
   const runId = useRef(0);
+  // The load in flight, so a new load, the demo, or Cancel can stop it for real (this terminates the worker and frees its memory).
+  const abortRef = useRef<AbortController | null>(null);
 
   /** Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine. */
   function check(result: LoadedIfc): LoadState {
@@ -82,6 +93,9 @@ export function AppShell() {
   }
 
   async function startLoad(file: SelectedFile) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     const id = ++runId.current;
     const isCurrent = () => id === runId.current;
     setSelected(file);
@@ -90,15 +104,17 @@ export function AppShell() {
     try {
       const buffer = await file.file.arrayBuffer();
       if (!isCurrent()) return;
-      // Imported on demand so web-ifc (and its WASM) is only ever loaded in the browser, and only when needed.
-      const { loadIfc } = await import("@/lib/ifc/load-ifc");
-      const result = await loadIfc(new Uint8Array(buffer), file.name, {
+      // Imported on demand: the IFC reader (web-ifc and its WASM) runs in a Web Worker, so the page stays responsive
+      // while a large file loads, and only ever loads when a file is chosen.
+      const { loadIfcInWorker } = await import("@/lib/ifc/load-in-worker");
+      const result = await loadIfcInWorker(buffer, file.name, {
         wasmPath: "/wasm/",
-        onProgress: (stage) => isCurrent() && setLoad({ status: "loading", stage }),
+        signal: controller.signal,
+        onProgress: (stage, fraction) => isCurrent() && setLoad({ status: "loading", stage, fraction }),
       });
       if (isCurrent()) setLoad(check(result));
     } catch (error) {
-      if (!isCurrent()) return;
+      if (!isCurrent() || isAbortError(error)) return; // cancelled or superseded: the new state was already set
       console.error(error);
       const friendly = error instanceof Error && error.name === "IfcLoadError";
       setLoad({
@@ -109,6 +125,7 @@ export function AppShell() {
   }
 
   function startDemo() {
+    abortRef.current?.abort();
     runId.current++; // abandon any load in flight
     setSelected(null);
     setSelectedId(null);
@@ -116,6 +133,7 @@ export function AppShell() {
   }
 
   function clear() {
+    abortRef.current?.abort();
     runId.current++; // abandon any load in flight
     setSelected(null);
     setSelectedId(null);
@@ -196,7 +214,7 @@ export function AppShell() {
               focusNonce={focusNonce}
             />
           ) : load.status === "loading" ? (
-            <LoadingState {...STAGE_LABEL[load.stage]} fileName={selected?.name} />
+            <LoadingState {...stageProgress(load.stage, load.fraction)} fileName={selected?.name} onCancel={clear} />
           ) : load.status === "error" ? (
             <ErrorState message={load.message} />
           ) : (

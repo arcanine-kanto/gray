@@ -65,6 +65,94 @@ export function minAreaRectangle(points: Point[]): { long: number; short: number
   return { long: best.long, short: best.short };
 }
 
+/**
+ * The plan points that could possibly lie on the convex hull, found cheaply. Two reductions, both exact (they never drop a hull vertex):
+ *  1. de-duplicate: web-ifc repeats a corner once per face (a box has 24 vertices for 8 corners). Points are snapped to a 0.1 mm grid and
+ *     hashed as ONE NUMBER (a string key per vertex was the slowest line of the whole extraction on big meshes);
+ *  2. discard points strictly inside the octagon made of the 8 extreme points (leftmost, topmost, ..., and the four diagonal extremes):
+ *     a point inside a convex polygon whose corners are themselves points of the set is never a hull vertex. For curved, detailed elements
+ *     this removes nearly every point in one linear pass.
+ * The result is then small enough for the exact hull.
+ */
+const GRID = 10; // snap to 0.1 mm
+const HASH_SPAN = 2 ** 26; // snapped coordinates (relative to the minimum) must stay below this: 6.7 km at 0.1 mm
+
+function planOutlineCandidates(p: Float32Array, minX: number, minY: number): Point[] {
+  const count = p.length / 3;
+  const baseX = Math.round(minX * GRID);
+  const baseY = Math.round(minY * GRID);
+
+  // Hash every vertex to ONE number that orders by x, then y. Sorting these numbers with the engine's native numeric sort gives the points
+  // sorted and (after skipping equal neighbours) de-duplicated, far faster than sorting an array of [x, y] pairs.
+  const keys = new Float64Array(count);
+  let inRange = true;
+  for (let i = 0, k = 0; i < p.length; i += 3, k++) {
+    const qx = Math.round(p[i] * GRID) - baseX;
+    const qy = Math.round(p[i + 1] * GRID) - baseY;
+    if (qx < 0 || qy < 0 || qx >= HASH_SPAN || qy >= HASH_SPAN) {
+      inRange = false; // an element wider than 6.7 km: do not risk a hash collision
+      break;
+    }
+    keys[k] = qx * HASH_SPAN + qy; // < 2^52: exact in a double
+  }
+  if (!inRange) {
+    const raw: Point[] = [];
+    for (let i = 0; i < p.length; i += 3) raw.push([p[i], p[i + 1]]);
+    return raw; // correct but unreduced: convexHull sorts them
+  }
+  keys.sort();
+  const xs = new Float64Array(count);
+  const ys = new Float64Array(count);
+  let n = 0;
+  for (let k = 0; k < count; k++) {
+    if (k > 0 && keys[k] === keys[k - 1]) continue;
+    const qx = Math.floor(keys[k] / HASH_SPAN);
+    xs[n] = (baseX + qx) / GRID;
+    ys[n] = (baseY + (keys[k] - qx * HASH_SPAN)) / GRID;
+    n++;
+  }
+  const toPoints = (indices?: Int32Array | number[]): Point[] => {
+    const out: Point[] = [];
+    if (indices) for (const i of indices) out.push([xs[i], ys[i]]);
+    else for (let i = 0; i < n; i++) out.push([xs[i], ys[i]]);
+    return out;
+  };
+  if (n < 64) return toPoints();
+
+  // The 8 extreme points: min and max of x, y, x+y and x-y (typed arrays and inline arithmetic: this loop runs once per vertex).
+  let minXi = 0, maxXi = 0, minYi = 0, maxYi = 0, minSi = 0, maxSi = 0, minDi = 0, maxDi = 0;
+  for (let i = 1; i < n; i++) {
+    const x = xs[i], y = ys[i];
+    if (x < xs[minXi]) minXi = i;
+    if (x > xs[maxXi]) maxXi = i;
+    if (y < ys[minYi]) minYi = i;
+    if (y > ys[maxYi]) maxYi = i;
+    if (x + y < xs[minSi] + ys[minSi]) minSi = i;
+    if (x + y > xs[maxSi] + ys[maxSi]) maxSi = i;
+    if (x - y < xs[minDi] - ys[minDi]) minDi = i;
+    if (x - y > xs[maxDi] - ys[maxDi]) maxDi = i;
+  }
+  const octagon = convexHull([minXi, maxXi, minYi, maxYi, minSi, maxSi, minDi, maxDi].map((i): Point => [xs[i], ys[i]]));
+  if (octagon.length < 3) return toPoints();
+
+  // Keep a point unless it is strictly inside every edge of the octagon (counter-clockwise: inside means cross > 0).
+  const m = octagon.length;
+  const kept: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = xs[i], y = ys[i];
+    let inside = true;
+    for (let e = 0; e < m; e++) {
+      const a = octagon[e], b = octagon[e + 1 === m ? 0 : e + 1];
+      if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) <= 0) {
+        inside = false; // on or outside an edge: might be a hull vertex
+        break;
+      }
+    }
+    if (!inside) kept.push(i);
+  }
+  return toPoints(kept);
+}
+
 /** Vertices closer than this to the lowest point count as "on the floor" when measuring footprint (mm). */
 const FLOOR_TOLERANCE_MM = 2;
 
@@ -89,17 +177,7 @@ export function computeMeshMetrics(mesh: Pick<ElementMesh, "positions" | "indice
     if (p[i + 2] > maxZ) maxZ = p[i + 2];
   }
 
-  // Plan outline: de-duplicate vertices (web-ifc repeats them per face) before building the hull.
-  const seen = new Set<string>();
-  const planPoints: Point[] = [];
-  for (let i = 0; i < p.length; i += 3) {
-    const key = `${p[i].toFixed(1)},${p[i + 1].toFixed(1)}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      planPoints.push([p[i], p[i + 1]]);
-    }
-  }
-  const rect = minAreaRectangle(planPoints);
+  const rect = minAreaRectangle(planOutlineCandidates(p, minX, minY));
 
   let footprint = 0;
   const idx = mesh.indices;

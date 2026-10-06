@@ -1,8 +1,9 @@
 "use client";
 
 import { CircleCheck, Info, OctagonX, TriangleAlert } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatValue, type Severity, type Violation } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,10 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
   );
 }
 
+/** Rows drawn at first. A model can have thousands of violations; thousands of table rows would make the page slow for no benefit. */
+const INITIAL_ROWS = 100;
+const MORE_ROWS = 400;
+
 /** The violations, one row each. Selecting a row selects the element (and the parent flies the camera to it). */
 export function ViolationsTable({ violations, selectedId, onSelect }: { violations: readonly Violation[]; selectedId: string | null; onSelect: (elementId: string) => void }) {
   if (violations.length === 0) {
@@ -78,7 +83,16 @@ export function ViolationsTable({ violations, selectedId, onSelect }: { violatio
       </div>
     );
   }
+  return <PagedTable violations={violations} selectedId={selectedId} onSelect={onSelect} />;
+}
+
+function PagedTable({ violations, selectedId, onSelect }: { violations: readonly Violation[]; selectedId: string | null; onSelect: (elementId: string) => void }) {
+  const [shown, setShown] = useState(INITIAL_ROWS);
+  // A selected element must be visible in the table even if it is further down than the rows drawn so far.
+  const selectedIndex = selectedId === null ? -1 : violations.findIndex((v) => v.elementId === selectedId);
+  const visible = Math.max(shown, selectedIndex + 1);
   return (
+    <div className="space-y-2">
     <Table>
       <TableHeader>
         <TableRow>
@@ -87,10 +101,16 @@ export function ViolationsTable({ violations, selectedId, onSelect }: { violatio
         </TableRow>
       </TableHeader>
       <TableBody>
-        {violations.map((violation, index) => (
+        {violations.slice(0, visible).map((violation, index) => (
           <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} selected={violation.elementId === selectedId} onSelect={onSelect} />
         ))}
       </TableBody>
     </Table>
+      {visible < violations.length && (
+        <Button variant="outline" size="sm" className="w-full" onClick={() => setShown(visible + MORE_ROWS)}>
+          Showing {visible} of {violations.length}: show {Math.min(MORE_ROWS, violations.length - visible)} more
+        </Button>
+      )}
+    </div>
   );
 }

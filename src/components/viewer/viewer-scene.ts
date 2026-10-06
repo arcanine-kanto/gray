@@ -10,12 +10,18 @@
  * Data arrives in IFC axes (Z up) and millimetres. `modelGroup` converts to three.js conventions
  * (Y up, metres) with ONE transform, so the data itself is never rewritten.
  *
+ * BATCHING (the performance design). A model can have tens of thousands of elements, and three.js pays a per-mesh cost (a vertex array,
+ * uniforms, a draw call) that made 21,000 separate meshes take seconds to set up and draw. So elements that LOOK THE SAME are merged into one
+ * mesh: all the grey context, all the violations, all the passes. A table maps a triangle of a merged mesh back to its element, so
+ * picking still returns the right element. When a status or the selection changes, only the batches whose members changed are rebuilt.
+ *
  * Colours (compliance view): violation = red, checked and passing = green, everything else = translucent grey.
  * Violations also get dark edge lines, so they stand out by shape and not by hue alone (red/green colour blindness).
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { ElementMesh } from "@/lib/domain/types";
+import { memberOfTriangle, sameMembers } from "./batching";
 
 const MM_TO_M = 0.001;
 
@@ -24,6 +30,9 @@ export type ViewerStatus = "fail" | "pass";
 export interface ViewerCallbacks {
   /** Called when the user clicks the canvas: an element id, or null for empty space. */
   onPick?: (elementId: string | null) => void;
+  /** The browser took the GPU context away (a driver reset, too many tabs...). Three.js can recover when it is given back. */
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
 }
 
 /** True if this browser can create a WebGL context. Browser-only (touches `document`). */
@@ -41,10 +50,36 @@ const GREEN = 0x16a34a;
 const GREY = 0x94a3b8;
 const SELECTION_OUTLINE = 0x2563eb;
 const FAIL_EDGES = 0x450a0a;
+/** Outlines cost an edge computation and a draw call each, so a model with thousands of violations gets none (they are still red and listed). */
+const MAX_FAIL_OUTLINES = 400;
 
 /** A click is a click (not the end of an orbit drag) if the pointer barely moved and was quick. */
 const CLICK_MAX_MOVE_PX = 5;
 const CLICK_MAX_MS = 500;
+
+/** One element as the viewer holds it. The typed arrays are the caller's: they are read, never copied, until a batch is built. */
+interface Entry {
+  id: string;
+  mesh: ElementMesh;
+  isSpace: boolean;
+  /** Bounds in model space (mm, IFC axes). */
+  bounds: THREE.Box3;
+}
+
+/** How an element is drawn: the key of its batch. */
+type BatchKey = string;
+
+/** A merged mesh of elements that look the same. */
+interface Batch {
+  key: BatchKey;
+  mesh: THREE.Mesh;
+  /** Indices into `entries`, in the order they were merged. */
+  members: number[];
+  /** triStarts[k] = first triangle of member k inside the merged mesh; the last entry is the total. For finding an element from a triangle. */
+  triStarts: Uint32Array;
+  /** Picking order: 0 = solid checked elements, 1 = checked room volumes, 2 = everything else. */
+  priority: 0 | 1 | 2;
+}
 
 export class ViewerScene {
   private readonly renderer: THREE.WebGLRenderer;
@@ -55,16 +90,20 @@ export class ViewerScene {
   private readonly resizeObserver: ResizeObserver;
   private readonly raycaster = new THREE.Raycaster();
 
-  /** element id -> its mesh object (drawable elements and spaces). */
-  private readonly objects = new Map<string, THREE.Mesh>();
-  private readonly spaceIds = new Set<string>();
+  private entries: Entry[] = [];
+  private readonly indexById = new Map<string, number>();
+  private readonly batches = new Map<BatchKey, Batch>();
   private readonly ifcMaterials = new Map<string, THREE.MeshStandardMaterial>();
   private readonly statusMaterials: Record<string, THREE.MeshStandardMaterial>;
-  private readonly overlays: THREE.LineSegments[] = []; // fail edges + selection outline: rebuilt when statuses/selection change
+  private readonly overlays: THREE.LineSegments[] = []; // fail edges + selection outline
+  // ONE material per kind of outline, shared by every outline (a material per outline made thousands of shader-program lookups).
+  private readonly failEdgeMaterial = new THREE.LineBasicMaterial({ color: FAIL_EDGES });
+  private readonly selectionMaterial = new THREE.LineBasicMaterial({ color: SELECTION_OUTLINE, depthTest: false });
 
   private statuses: ReadonlyMap<string, ViewerStatus> | null = null;
-  private selectedId: string | null = null;
+  private selectedIndex = -1;
   private disposed = false;
+  private frameRequested = false;
   private pointerDown: { x: number; y: number; time: number } | null = null;
 
   /** Throws if WebGL is unavailable: the caller shows a friendly message. */
@@ -112,6 +151,8 @@ export class ViewerScene {
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointerup", this.handlePointerUp);
+    canvas.addEventListener("webglcontextlost", this.handleContextLost);
+    canvas.addEventListener("webglcontextrestored", this.handleContextRestored);
 
     this.resizeObserver = new ResizeObserver(this.handleResize);
     this.resizeObserver.observe(container);
@@ -122,16 +163,8 @@ export class ViewerScene {
   setModel(meshes: readonly ElementMesh[], spaceMeshes: readonly ElementMesh[] = []): void {
     this.clearModel();
     const add = (mesh: ElementMesh, isSpace: boolean) => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
-      geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
-      geometry.computeBoundingSphere();
-      const object = new THREE.Mesh(geometry, this.ifcMaterialFor(mesh.color));
-      object.userData.elementId = mesh.elementId;
-      object.userData.ifcColor = mesh.color;
-      this.modelGroup.add(object);
-      this.objects.set(mesh.elementId, object);
-      if (isSpace) this.spaceIds.add(mesh.elementId);
+      this.indexById.set(mesh.elementId, this.entries.length);
+      this.entries.push({ id: mesh.elementId, mesh, isSpace, bounds: boundsOf(mesh.positions) });
     };
     for (const mesh of meshes) add(mesh, false);
     for (const mesh of spaceMeshes) add(mesh, true);
@@ -149,16 +182,15 @@ export class ViewerScene {
   }
 
   setSelected(elementId: string | null): void {
-    this.selectedId = elementId && this.objects.has(elementId) ? elementId : null;
+    this.selectedIndex = elementId !== null ? (this.indexById.get(elementId) ?? -1) : -1;
     this.refreshAppearance();
   }
 
   /** Move the camera to look at the selected element, keeping the current viewing direction. */
   focusSelected(): void {
-    const object = this.selectedId ? this.objects.get(this.selectedId) : undefined;
-    if (!object) return;
-    this.modelGroup.updateMatrixWorld(true);
-    const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+    const entry = this.entries[this.selectedIndex];
+    if (!entry) return;
+    const sphere = this.worldSphere(entry.bounds);
     const radius = Math.max(sphere.radius, 0.05);
     const direction = this.camera.position.clone().sub(this.controls.target);
     if (direction.lengthSq() === 0) direction.set(1, 0.75, 1);
@@ -169,18 +201,17 @@ export class ViewerScene {
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(sphere.center);
     this.controls.update(); // fires "change" -> render
-    this.render();
+    this.requestRender();
   }
 
   /** Move the camera so the whole model is in view, looking at its centre. */
   fitToModel(): void {
-    this.modelGroup.updateMatrixWorld(true);
     // Only drawable elements frame the view: room volumes sit inside them, so they would not change the result anyway.
     const box = new THREE.Box3();
-    for (const [id, object] of this.objects) if (!this.spaceIds.has(id)) box.expandByObject(object);
-    if (box.isEmpty()) box.setFromObject(this.modelGroup);
+    for (const entry of this.entries) if (!entry.isSpace) box.union(entry.bounds);
+    if (box.isEmpty()) for (const entry of this.entries) box.union(entry.bounds);
     if (box.isEmpty()) return;
-    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const sphere = this.worldSphere(box);
     const radius = Math.max(sphere.radius, 0.01);
     // Fit the sphere inside the NARROWER of the vertical and horizontal fields of view (a portrait viewport is limited by its width).
     const halfVertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
@@ -196,7 +227,7 @@ export class ViewerScene {
     this.controls.target.copy(sphere.center);
     this.controls.maxDistance = distance * 10;
     this.controls.update(); // fires "change" -> render
-    this.render();
+    this.requestRender();
   }
 
   dispose(): void {
@@ -208,8 +239,12 @@ export class ViewerScene {
     const canvas = this.renderer.domElement;
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
+    canvas.removeEventListener("webglcontextlost", this.handleContextLost);
+    canvas.removeEventListener("webglcontextrestored", this.handleContextRestored);
     this.clearModel();
     for (const material of Object.values(this.statusMaterials)) material.dispose();
+    this.failEdgeMaterial.dispose();
+    this.selectionMaterial.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // browsers cap live WebGL contexts, so release it explicitly
     canvas.remove();
@@ -221,59 +256,129 @@ export class ViewerScene {
     return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, flatShading: true, side: THREE.DoubleSide });
   }
 
-  /** Material and visibility of one element, from its status and selection. */
-  private appearanceOf(id: string): { material: THREE.Material; visible: boolean } {
-    const object = this.objects.get(id)!;
-    const isSpace = this.spaceIds.has(id);
-    const selected = id === this.selectedId;
+  /** The batch an element belongs to, or null if it is not drawn (a room volume nothing evaluated). */
+  private batchKeyOf(index: number): BatchKey | null {
+    const entry = this.entries[index];
+    const selected = index === this.selectedIndex;
     if (this.statuses === null) {
       // No check yet: the file's own colours. Room volumes would fill the building, so they stay hidden.
-      return { material: this.ifcMaterialFor(object.userData.ifcColor), visible: !isSpace };
+      return entry.isSpace ? null : `ifc:${entry.mesh.color.join(",")}`;
     }
-    const status = this.statuses.get(id);
+    const status = this.statuses.get(entry.id);
     if (status === undefined) {
-      // Not evaluated by any rule. A room volume that nothing checked is hidden; other elements stay as faint context.
-      return { material: selected ? this.statusMaterials.selectedContext : this.statusMaterials.context, visible: !isSpace || selected };
+      // Not evaluated by any rule: a room volume is hidden (unless selected); other elements stay as faint context.
+      if (selected) return "selectedContext";
+      return entry.isSpace ? null : "context";
     }
-    if (isSpace) return { material: status === "fail" ? this.statusMaterials.spaceFail : this.statusMaterials.spacePass, visible: true };
-    const key = status === "fail" ? (selected ? "selectedFail" : "fail") : selected ? "selectedPass" : "pass";
-    return { material: this.statusMaterials[key], visible: true };
+    if (entry.isSpace) return status === "fail" ? "spaceFail" : "spacePass"; // selection shows as an outline
+    if (selected) return status === "fail" ? "selectedFail" : "selectedPass";
+    return status;
   }
 
-  /** Re-apply materials, visibility and overlay lines after statuses or selection changed. */
+  private priorityOf(key: BatchKey): 0 | 1 | 2 {
+    if (key === "fail" || key === "pass" || key === "selectedFail" || key === "selectedPass") return 0;
+    if (key === "spaceFail" || key === "spacePass") return 1;
+    return 2;
+  }
+
+  private materialFor(key: BatchKey): THREE.MeshStandardMaterial {
+    if (key.startsWith("ifc:")) return this.ifcMaterialFor(key.slice(4).split(",").map(Number) as ElementMesh["color"]);
+    return this.statusMaterials[key];
+  }
+
+  /** Re-sort the elements into batches after statuses or selection changed, rebuilding only the batches whose members changed. */
   private refreshAppearance(): void {
-    for (const [id, object] of this.objects) {
-      const { material, visible } = this.appearanceOf(id);
-      object.material = material;
-      object.visible = visible;
-      object.renderOrder = this.statuses?.get(id) ? 1 : 0; // coloured elements draw after the translucent context
+    const groups = new Map<BatchKey, number[]>();
+    for (let i = 0; i < this.entries.length; i++) {
+      const key = this.batchKeyOf(i);
+      if (key === null) continue;
+      const list = groups.get(key);
+      if (list) list.push(i);
+      else groups.set(key, [i]);
     }
+
+    for (const [key, batch] of [...this.batches]) {
+      if (!groups.has(key)) this.removeBatch(key, batch);
+    }
+    for (const [key, members] of groups) {
+      const existing = this.batches.get(key);
+      if (existing && sameMembers(existing.members, members)) continue; // nothing changed for this batch
+      if (existing) this.removeBatch(key, existing);
+      this.addBatch(key, members);
+    }
+
     this.rebuildOverlays();
-    this.render();
+    this.requestRender();
+  }
+
+  private addBatch(key: BatchKey, members: number[]): void {
+    let vertexCount = 0;
+    let indexCount = 0;
+    for (const i of members) {
+      vertexCount += this.entries[i].mesh.positions.length / 3;
+      indexCount += this.entries[i].mesh.indices.length;
+    }
+    const positions = new Float32Array(vertexCount * 3);
+    const indices = new Uint32Array(indexCount);
+    const triStarts = new Uint32Array(members.length + 1);
+    let vertexOffset = 0;
+    let indexOffset = 0;
+    members.forEach((i, k) => {
+      const { positions: p, indices: ix } = this.entries[i].mesh;
+      triStarts[k] = indexOffset / 3;
+      positions.set(p, vertexOffset * 3);
+      for (let j = 0; j < ix.length; j++) indices[indexOffset + j] = ix[j] + vertexOffset;
+      vertexOffset += p.length / 3;
+      indexOffset += ix.length;
+    });
+    triStarts[members.length] = indexOffset / 3;
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    const mesh = new THREE.Mesh(geometry, this.materialFor(key));
+    mesh.renderOrder = key === "context" || key.startsWith("ifc:") ? 0 : 1; // coloured elements draw after the translucent context
+    this.modelGroup.add(mesh);
+    this.batches.set(key, { key, mesh, members, triStarts, priority: this.priorityOf(key) });
+  }
+
+  private removeBatch(key: BatchKey, batch: Batch): void {
+    batch.mesh.geometry.dispose();
+    this.modelGroup.remove(batch.mesh);
+    this.batches.delete(key);
   }
 
   private rebuildOverlays(): void {
     this.clearOverlays();
-    const addOutline = (id: string, color: number, depthTest: boolean) => {
-      const object = this.objects.get(id);
-      if (!object || !object.visible) return;
-      const lines = new THREE.LineSegments(
-        new THREE.EdgesGeometry(object.geometry, 30), // only real corners, not triangle diagonals
-        new THREE.LineBasicMaterial({ color, depthTest }),
-      );
+    const addOutline = (index: number, material: THREE.LineBasicMaterial) => {
+      const { mesh } = this.entries[index];
+      // A temporary geometry that merely points at the element's own arrays (no copy); EdgesGeometry makes its own lines from it.
+      const source = new THREE.BufferGeometry();
+      source.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
+      source.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(source, 30), material); // only real corners, not triangle diagonals
+      source.dispose();
       lines.renderOrder = 2;
-      object.add(lines); // child of the mesh: inherits its transform
+      this.modelGroup.add(lines);
       this.overlays.push(lines);
     };
-    if (this.statuses) for (const [id, status] of this.statuses) if (status === "fail" && !this.spaceIds.has(id)) addOutline(id, FAIL_EDGES, true);
-    if (this.selectedId) addOutline(this.selectedId, SELECTION_OUTLINE, false); // visible even behind walls
+    // Outlines on violations are an extra cue (not colour alone).
+    if (this.statuses) {
+      let drawn = 0;
+      for (const [id, status] of this.statuses) {
+        const index = this.indexById.get(id);
+        if (status !== "fail" || index === undefined || this.entries[index].isSpace) continue;
+        if (++drawn > MAX_FAIL_OUTLINES) break;
+        addOutline(index, this.failEdgeMaterial);
+      }
+    }
+    if (this.selectedIndex >= 0 && this.batchKeyOf(this.selectedIndex) !== null) addOutline(this.selectedIndex, this.selectionMaterial); // visible even behind walls
   }
 
   private clearOverlays(): void {
     for (const lines of this.overlays) {
       lines.removeFromParent();
-      lines.geometry.dispose();
-      (lines.material as THREE.Material).dispose();
+      lines.geometry.dispose(); // the (shared) line materials are disposed once, in dispose()
     }
     this.overlays.length = 0;
   }
@@ -300,17 +405,20 @@ export class ViewerScene {
   /** Free every GPU geometry and per-model material of the current model. */
   private clearModel(): void {
     this.clearOverlays();
-    for (const object of this.objects.values()) {
-      object.geometry.dispose();
-      this.modelGroup.remove(object);
-    }
-    this.objects.clear();
-    this.spaceIds.clear();
+    for (const [key, batch] of [...this.batches]) this.removeBatch(key, batch);
     for (const material of this.ifcMaterials.values()) material.dispose();
     this.ifcMaterials.clear();
+    this.entries = [];
+    this.indexById.clear();
     this.statuses = null;
-    this.selectedId = null;
-    this.render();
+    this.selectedIndex = -1;
+    this.requestRender();
+  }
+
+  /** A model-space box (mm) as a bounding sphere in the scene's units (metres, Y up). */
+  private worldSphere(box: THREE.Box3): THREE.Sphere {
+    this.modelGroup.updateMatrixWorld(true);
+    return box.clone().applyMatrix4(this.modelGroup.matrixWorld).getBoundingSphere(new THREE.Sphere());
   }
 
   // ---- picking ------------------------------------------------------------------------------------------------
@@ -329,28 +437,46 @@ export class ViewerScene {
   };
 
   /**
-   * The element under a screen point, in this order of priority:
-   *   1. a checked SOLID element (door, window, wall...): a door inside a room must be pickable although the room's translucent
+   * The element under a screen point, in this order of priority (within a class, the nearest hit wins):
+   *   0. a checked SOLID element (door, window, wall...): a door inside a room must be pickable although the room's translucent
    *      volume is nearer to the camera;
-   *   2. a checked room volume;
-   *   3. anything else visible (grey context).
-   * Without 1 and 2, a translucent wall or room in front of a red door would swallow the click.
+   *   1. a checked room volume;
+   *   2. anything else visible (grey context).
+   * Without this, a translucent wall or room in front of a red door would swallow the click.
    */
   private pick(clientX: number, clientY: number): string | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
     this.raycaster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), this.camera);
     this.modelGroup.updateMatrixWorld(true);
-    // Raycaster ignores `visible`, so filter hidden objects (e.g. room volumes) ourselves.
-    const visible = [...this.objects.values()].filter((o) => o.visible);
-    const checked = visible.filter((o) => this.statuses?.has(o.userData.elementId));
-    const checkedHits = this.raycaster.intersectObjects(checked, false); // nearest first
-    const isSpace = (hit: THREE.Intersection) => this.spaceIds.has(hit.object.userData.elementId);
-    const hit = checkedHits.find((h) => !isSpace(h)) ?? checkedHits[0] ?? this.raycaster.intersectObjects(visible, false)[0];
-    return hit ? (hit.object.userData.elementId as string) : null;
+    const all = [...this.batches.values()];
+    for (const priority of [0, 1, 2] as const) {
+      const candidates = all.filter((batch) => batch.priority === priority);
+      const hit = this.raycaster.intersectObjects(
+        candidates.map((batch) => batch.mesh),
+        false,
+      )[0];
+      if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) continue;
+      const batch = candidates.find((candidate) => candidate.mesh === hit.object)!;
+      return this.entries[batch.members[memberOfTriangle(batch.triStarts, hit.faceIndex)]].id;
+    }
+    return null;
   }
 
-  // ---- layout -------------------------------------------------------------------------------------------------
+  // ---- GPU context loss ---------------------------------------------------------------------------------------
+
+  private readonly handleContextLost = (event: Event): void => {
+    event.preventDefault(); // without this the browser never gives the context back
+    this.callbacks.onContextLost?.();
+  };
+
+  private readonly handleContextRestored = (): void => {
+    // three.js re-creates its GPU state by itself on restore, and re-uploads geometry the next time it is drawn.
+    this.render();
+    this.callbacks.onContextRestored?.();
+  };
+
+  // ---- layout and drawing -------------------------------------------------------------------------------------
 
   private readonly handleResize = (): void => {
     const { clientWidth: width, clientHeight: height } = this.container;
@@ -363,8 +489,39 @@ export class ViewerScene {
     this.render();
   };
 
+  /** Draw now. Used where a frame must exist immediately (the orbit controls call it on every change). */
   private readonly render = (): void => {
     if (this.disposed) return;
     this.renderer.render(this.scene, this.camera);
   };
+
+  /**
+   * Ask for a redraw. Many requests in the same moment (a new model, then its colours, then the selection) become ONE draw on the next
+   * animation frame. Before this, loading a model drew the whole scene three or four times in a row.
+   */
+  private readonly requestRender = (): void => {
+    if (this.disposed || this.frameRequested) return;
+    this.frameRequested = true;
+    requestAnimationFrame(() => {
+      this.frameRequested = false;
+      this.render();
+    });
+  };
+}
+
+/** Axis-aligned bounds of a flat xyz array. */
+function boundsOf(positions: Float32Array): THREE.Box3 {
+  const box = new THREE.Box3();
+  if (positions.length === 0) return box;
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return box.set(new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ));
 }

@@ -33,6 +33,7 @@ export default function ModelViewer({ meshes, spaceMeshes, statuses, selectedId,
   const onSelectRef = useRef(onSelect);
   // Safe to touch `document` in an initialiser: this component is client-only (ssr: false).
   const [webglAvailable] = useState(isWebGLAvailable);
+  const [contextLost, setContextLost] = useState(false);
 
   // The scene calls the latest onSelect without being re-created when the parent re-renders.
   useEffect(() => {
@@ -43,7 +44,11 @@ export default function ModelViewer({ meshes, spaceMeshes, statuses, selectedId,
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !webglAvailable) return;
-    sceneRef.current = new ViewerScene(container, { onPick: (id) => onSelectRef.current(id) });
+    sceneRef.current = new ViewerScene(container, {
+      onPick: (id) => onSelectRef.current(id),
+      onContextLost: () => setContextLost(true),
+      onContextRestored: () => setContextLost(false),
+    });
     return () => {
       sceneRef.current?.dispose();
       sceneRef.current = null;
@@ -86,6 +91,11 @@ export default function ModelViewer({ meshes, spaceMeshes, statuses, selectedId,
         Fit to model
       </Button>
       {statuses !== null && <ViewerLegend />}
+      {contextLost && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/80 p-6" role="alert">
+          <p className="max-w-xs text-center text-sm">The 3D view lost its graphics connection and is trying to recover. If it does not come back, reload the page.</p>
+        </div>
+      )}
     </div>
   );
 }
