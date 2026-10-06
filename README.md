@@ -48,7 +48,7 @@ cross-origin HTTP headers are required.
 1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or click the demo apartment. A progress bar shows the stages and **Cancel** stops loading at once.
 2. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
 3. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
-   Click a pin or a row to see the measured value, the required value, the rule, the code reference and where the number came from. A pin drawn dashed is hidden inside the building:
+   Elements are described by what they are and where ("Door 762 × 2032 mm · Level 1 · near A101 Foyer"), not by the long exporter names, which stay as fine print. Click a pin or a row to see the measured value, the required value, the rule, the code reference and where the number came from. A pin drawn dashed is hidden inside the building:
    click its row (the view lowers the **Cut height** to reveal it) or drag the **Cut height** slider yourself to slice off the roof and upper floors. **Pass / fail** colours everything green or red instead.
    Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
 

@@ -21,4 +21,8 @@ describe("violationPins", () => {
     expect(violationPins([])).toEqual([]);
     expect(pinNumbers(violationPins([v("a", "A", "R"), v("b", "B", "R")]))).toEqual(new Map([["a", 1], ["b", 2]]));
   });
+  it("uses a plain description for the label when one is given", () => {
+    const pins = violationPins([v("a", "M_Single-Flush:1:2:3", "Door clear width")], (id) => (id === "a" ? "Door 762 × 2032 mm, Level 1" : undefined));
+    expect(pins[0].label).toBe("1. Door 762 × 2032 mm, Level 1: Door clear width");
+  });
 });

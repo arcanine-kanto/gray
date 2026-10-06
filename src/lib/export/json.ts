@@ -22,9 +22,11 @@ export interface JsonReportInput {
   rules: readonly RuleDefinition[];
   building: Pick<BuildingModel, "fileName" | "ifcSchema" | "projectName" | "units">;
   extraction: Pick<ExtractionReport, "counts">;
+  /** Plain-language description of an element (optional), e.g. "Door 762 × 2032 mm, Level 1 · near A101 Foyer". */
+  describe?: (elementId: string) => string | undefined;
 }
 
-export function buildJsonReport({ report, rules, building, extraction }: JsonReportInput) {
+export function buildJsonReport({ report, rules, building, extraction, describe = () => undefined }: JsonReportInput) {
   const unverified = unverifiedRuleNames(rules);
   return {
     format: "bim-code-compliance-report",
@@ -66,6 +68,7 @@ export function buildJsonReport({ report, rules, building, extraction }: JsonRep
         elementId: v.elementId,
         ifcGlobalId: v.ifcGlobalId,
         elementName: v.elementName,
+        elementDescription: describe(v.elementId) ?? null,
         severity: v.severity,
         measured: v.measured,
         required: v.required,
@@ -75,7 +78,7 @@ export function buildJsonReport({ report, rules, building, extraction }: JsonRep
         clauseRef: v.clauseRef,
         message: v.message,
       })),
-      couldNotCheck: result.skipped,
+      couldNotCheck: result.skipped.map((s) => ({ ...s, elementDescription: describe(s.elementId) ?? null })),
       notes: result.notes,
     })),
   };

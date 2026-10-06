@@ -74,7 +74,7 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
               missing. See the lists below and the &ldquo;Building data&rdquo; tab. This is not the same as &ldquo;no violations&rdquo;.
             </p>
           ) : (
-            <ViolationsTable violations={report.violations} numbers={numbers} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+            <ViolationsTable violations={report.violations} numbers={numbers} info={elementInfo} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
           )}
           <SkippedList index={index} info={elementInfo} onSelect={(id) => onSelect(id, { focus: true })} />
         </TabsContent>

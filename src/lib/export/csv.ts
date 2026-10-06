@@ -25,6 +25,7 @@ export const CSV_COLUMNS = [
   "element_id",
   "ifc_global_id",
   "element_name",
+  "element_description",
   "measured",
   "required",
   "unit",
@@ -59,7 +60,8 @@ const display = (value: number, unit: Violation["unit"]): string => (Number.isFi
 
 const row = (cells: Cell[]): string => cells.map(cell).join(",");
 
-export function toCsv(report: ComplianceReport, rules: readonly RuleDefinition[]): string {
+/** @param describe plain-language description of an element, e.g. "Door 762 × 2032 mm, Level 1 · near A101 Foyer". Optional. */
+export function toCsv(report: ComplianceReport, rules: readonly RuleDefinition[], describe: (elementId: string) => string | undefined = () => undefined): string {
   const ruleById = new Map(rules.map((rule) => [rule.id, rule]));
   const lines: string[] = [CSV_COLUMNS.join(",")];
 
@@ -76,6 +78,7 @@ export function toCsv(report: ComplianceReport, rules: readonly RuleDefinition[]
       v.elementId,
       v.ifcGlobalId,
       v.elementName,
+      describe(v.elementId) ?? "",
       v.measured,
       v.required,
       v.unit,
@@ -92,7 +95,7 @@ export function toCsv(report: ComplianceReport, rules: readonly RuleDefinition[]
     const rule = ruleById.get(result.ruleId);
     for (const s of result.skipped) {
       lines.push(
-        row(["could_not_check", "", result.ruleId, result.ruleName, rule?.standard ?? "", rule?.clauseRef ?? "", rule?.verified ?? false, s.elementId, "", s.elementName, null, null, "", "", "", "", "", s.reason]),
+        row(["could_not_check", "", result.ruleId, result.ruleName, rule?.standard ?? "", rule?.clauseRef ?? "", rule?.verified ?? false, s.elementId, "", s.elementName, describe(s.elementId) ?? "", null, null, "", "", "", "", "", s.reason]),
       );
     }
   }

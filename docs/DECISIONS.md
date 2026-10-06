@@ -26,7 +26,7 @@ Config is validated as untrusted input because the UI edits it, and every proble
 **6. Four outcomes per element, not two: pass/fail, could not check, not applicable, and "checked using an estimate".**
 Why: a missing value must never be silently a pass or a fail, and "it is a bathroom" is not a data problem. The UI and the exports keep these apart. The report says "Nothing could be checked", which is not the same as "no violations".
 
-**7. Every violation explains itself:** measured value, required value, unit, rule, clause reference, and whether the number came from the IFC file or an estimate from the 3D geometry [1].
+**7. Every violation explains itself:** measured value, required value, unit, rule, clause reference, and whether the number came from the IFC file or an estimate from the 3D geometry [1]. An element is described by what it is, its size and where it is ("Door 762 × 2032 mm · Level 1 · near A101 Foyer, A103 Kitchen"), not by the exporter's name: four doors of one Revit type are called `M_Single-Flush:0762 x 2032mm:0762 x 2032mm:<id>` and differ only by that trailing id. The model's own name stays as fine print and in the exports. "Near" is honest wording: it comes from bounding boxes (rooms within 300 mm on the same storey), not from the real door-to-room relation.
 
 **8. Distrust declared values that contradict the geometry.** The Duplex sample declares a 636 mm riser for a flight that measures about 191 mm (ratio ≈ 3.28, feet per metre: an exporter unit error). The stair rule cross-checks, uses the geometry, and adds a visible note. Trusting the attribute would have flagged every riser.
 

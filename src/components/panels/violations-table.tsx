@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { ElementInfo } from "@/lib/element-index";
 import { formatValue, limitWords, type Severity, type Violation } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ export function SourceBadge({ source }: { source: Violation["valueSource"] }) {
   );
 }
 
-function Row({ violation, number, selected, onSelect }: { violation: Violation; number: number | undefined; selected: boolean; onSelect: (elementId: string) => void }) {
+function Row({ violation, number, info, selected, onSelect }: { violation: Violation; number: number | undefined; info: ElementInfo | undefined; selected: boolean; onSelect: (elementId: string) => void }) {
   const rowRef = useRef<HTMLTableRowElement>(null);
   // When the element is picked in the 3D view, bring its row into sight.
   useEffect(() => {
@@ -59,7 +60,12 @@ function Row({ violation, number, selected, onSelect }: { violation: Violation; 
                 {number}
               </span>
             )}
-            <span className="block text-sm font-medium break-words">{violation.elementName}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium break-words" title={`Name in the model: ${violation.elementName}`}>
+                {info?.label ?? violation.elementName}
+              </span>
+              {info?.where && <span className="block text-xs break-words text-muted-foreground">{info.where}</span>}
+            </span>
           </span>
           <span className="block text-xs text-muted-foreground">{violation.ruleName}</span>
           <SeverityLabel severity={violation.severity} />
@@ -81,7 +87,7 @@ const INITIAL_ROWS = 100;
 const MORE_ROWS = 400;
 
 /** The violations, one row each. Selecting a row selects the element (and the parent flies the camera to it). */
-export function ViolationsTable({ violations, numbers, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; selectedId: string | null; onSelect: (elementId: string) => void }) {
+export function ViolationsTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
   if (violations.length === 0) {
     return (
       <div className="flex items-start gap-2 rounded-md border p-3 text-sm" role="status">
@@ -90,10 +96,10 @@ export function ViolationsTable({ violations, numbers, selectedId, onSelect }: {
       </div>
     );
   }
-  return <PagedTable violations={violations} numbers={numbers} selectedId={selectedId} onSelect={onSelect} />;
+  return <PagedTable violations={violations} numbers={numbers} info={info} selectedId={selectedId} onSelect={onSelect} />;
 }
 
-function PagedTable({ violations, numbers, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; selectedId: string | null; onSelect: (elementId: string) => void }) {
+function PagedTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
   const [shown, setShown] = useState(INITIAL_ROWS);
   // A selected element must be visible in the table even if it is further down than the rows drawn so far.
   const selectedIndex = selectedId === null ? -1 : violations.findIndex((v) => v.elementId === selectedId);
@@ -109,7 +115,7 @@ function PagedTable({ violations, numbers, selectedId, onSelect }: { violations:
       </TableHeader>
       <TableBody>
         {violations.slice(0, visible).map((violation, index) => (
-          <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} number={numbers.get(violation.elementId)} selected={violation.elementId === selectedId} onSelect={onSelect} />
+          <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} number={numbers.get(violation.elementId)} info={info.get(violation.elementId)} selected={violation.elementId === selectedId} onSelect={onSelect} />
         ))}
       </TableBody>
     </Table>

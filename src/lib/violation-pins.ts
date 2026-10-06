@@ -14,13 +14,17 @@ export interface ViolationPin {
   label: string;
 }
 
-export function violationPins(violations: readonly Pick<Violation, "elementId" | "elementName" | "ruleName">[]): ViolationPin[] {
+export function violationPins(
+  violations: readonly Pick<Violation, "elementId" | "elementName" | "ruleName">[],
+  /** A plain-language name for an element (see element-index.ts); falls back to the name in the file. */
+  describe: (elementId: string) => string | undefined = () => undefined,
+): ViolationPin[] {
   const order: string[] = [];
   const byElement = new Map<string, { name: string; rules: string[] }>();
   for (const v of violations) {
     let entry = byElement.get(v.elementId);
     if (!entry) {
-      entry = { name: v.elementName, rules: [] };
+      entry = { name: describe(v.elementId) ?? v.elementName, rules: [] };
       byElement.set(v.elementId, entry);
       order.push(v.elementId);
     }

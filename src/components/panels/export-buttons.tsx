@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadText } from "@/lib/download";
 import type { LoadedIfc } from "@/lib/ifc/load-ifc";
+import { indexElements } from "@/lib/element-index";
 import { exportFileName, toCsv, toJson, unverifiedRuleNames } from "@/lib/export";
 import type { ComplianceReport, RuleDefinition } from "@/lib/rules";
 
@@ -17,14 +18,18 @@ interface ExportButtonsProps {
 export function ExportButtons({ result, report, rules }: ExportButtonsProps) {
   const nothingToExport = report.summary.rulesRun === 0;
   const unverified = unverifiedRuleNames(rules).length > 0;
+  const describe = (elementId: string): string | undefined => {
+    const info = indexElements(result.building).get(elementId);
+    return info ? [info.label, info.where].filter(Boolean).join(", ") : undefined;
+  };
 
   const exportCsv = () =>
-    downloadText(exportFileName(result.fileName, "csv", report.generatedAt, unverified), "text/csv", toCsv(report, rules), { bom: true });
+    downloadText(exportFileName(result.fileName, "csv", report.generatedAt, unverified), "text/csv", toCsv(report, rules, describe), { bom: true });
   const exportJson = () =>
     downloadText(
       exportFileName(result.fileName, "json", report.generatedAt, unverified),
       "application/json",
-      toJson({ report, rules, building: result.building, extraction: result.report }),
+      toJson({ report, rules, building: result.building, extraction: result.report, describe }),
     );
 
   return (

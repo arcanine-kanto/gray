@@ -50,9 +50,9 @@ describe("non-compliant fixture house with meshes", () => {
 });
 
 describe("element index", () => {
-  it("looks up name, type, GlobalId and storey name for any element", () => {
+  it("looks up name, type, GlobalId and storey name for any element, and keeps a human name as the label", () => {
     const index = indexElements(nonCompliantModel());
-    expect(index.get("22")).toEqual({ id: "22", name: "Bedroom 2 door", ifcType: "IfcDoor", ifcGlobalId: "GID-22", storeyName: "Ground floor" });
+    expect(index.get("22")).toMatchObject({ id: "22", name: "Bedroom 2 door", ifcType: "IfcDoor", ifcGlobalId: "GID-22", storeyName: "Ground floor", label: "Bedroom 2 door" });
     expect(index.get("nope")).toBeUndefined();
   });
 });

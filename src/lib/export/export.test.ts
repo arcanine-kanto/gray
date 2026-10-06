@@ -129,6 +129,12 @@ describe("toCsv", () => {
     expect(text).not.toMatch(/NaN|Infinity/);
   });
 
+  it("writes the plain description beside the model's own name, and leaves it empty when none is given", () => {
+    const described = parseCsv(toCsv(report, rules, (id) => `Described ${id}`)).slice(1);
+    expect(described.every((r) => r[column("element_description")] === `Described ${r[column("element_id")]}`)).toBe(true); // violations and could-not-check rows
+    expect(body.every((r) => r[column("element_description")] === "")).toBe(true);
+  });
+
   it("gives a header-only file for a report with nothing in it", () => {
     const empty = runRules(compliantModel(), rules.map((r) => ({ ...r, enabled: false })), NOW);
     expect(toCsv(empty, rules)).toBe(CSV_COLUMNS.join(",") + "\r\n");
@@ -148,6 +154,14 @@ describe("buildJsonReport / toJson", () => {
     expect(parsed.results).toHaveLength(report.results.length);
     const total = parsed.results.reduce((n: number, r: { violations: unknown[] }) => n + r.violations.length, 0);
     expect(total).toBe(report.violations.length);
+  });
+
+  it("includes the plain description of each element when given, null when not", () => {
+    const withText = JSON.parse(toJson({ ...input, describe: (id) => `Described ${id}` }));
+    const first = withText.results.flatMap((r: { violations: { elementId: string; elementDescription: string | null }[] }) => r.violations)[0];
+    expect(first.elementDescription).toBe(`Described ${first.elementId}`);
+    const without = JSON.parse(toJson(input));
+    expect(without.results.flatMap((r: { violations: { elementDescription: unknown }[] }) => r.violations)[0].elementDescription).toBeNull();
   });
 
   it("includes disabled rules, with the thresholds they had", () => {
@@ -176,7 +190,7 @@ describe("buildJsonReport / toJson", () => {
   it("is deterministic and contains no NaN (which JSON would turn into null)", () => {
     expect(toJson(input)).toBe(toJson(input));
     const hasNull = (value: unknown): boolean => value === null || (typeof value === "object" && Object.values(value as object).some(hasNull));
-    const violations = JSON.parse(toJson(input)).results.flatMap((r: { violations: unknown[] }) => r.violations);
+    const violations = JSON.parse(toJson({ ...input, describe: (id) => `Described ${id}` })).results.flatMap((r: { violations: unknown[] }) => r.violations);
     expect(violations.length).toBe(9);
     expect(violations.some(hasNull)).toBe(false);
   });

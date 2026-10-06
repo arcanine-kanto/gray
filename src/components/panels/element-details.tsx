@@ -22,7 +22,7 @@ interface ElementDetailsProps {
 /** Everything the rules say about one selected element: what was measured, what is required, which clause, and where the number came from. */
 export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, notes, onClear }: ElementDetailsProps) {
   const type = info?.ifcType ?? meshType;
-  const title = info?.name ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
+  const title = info?.label ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
   const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
     <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
@@ -30,8 +30,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         <div className="min-w-0">
           <h3 className="text-sm font-semibold break-words">{title}</h3>
           <p className="text-xs text-muted-foreground">
-            {type ? friendlyType(type) : "Unknown type"}
-            {info?.storeyName ? ` · ${info.storeyName}` : ""}
+            {[type ? friendlyType(type) : "Unknown type", info?.where].filter(Boolean).join(" · ")}
           </p>
         </div>
         <Button variant="ghost" size="icon" aria-label="Clear selection" onClick={onClear} className="size-7 shrink-0">
@@ -39,9 +38,18 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </Button>
       </header>
 
-      {info && info.ifcGlobalId && (
-        <p className="text-xs break-all text-muted-foreground">
-          GlobalId: <span className="font-mono">{info.ifcGlobalId}</span>
+      {info && (info.name !== info.label || info.ifcGlobalId) && (
+        <p className="space-y-0.5 text-xs break-all text-muted-foreground">
+          {info.name !== info.label && (
+            <span className="block">
+              Name in the model: <span className="font-mono">{info.name}</span>
+            </span>
+          )}
+          {info.ifcGlobalId && (
+            <span className="block">
+              GlobalId: <span className="font-mono">{info.ifcGlobalId}</span>
+            </span>
+          )}
         </p>
       )}
 
