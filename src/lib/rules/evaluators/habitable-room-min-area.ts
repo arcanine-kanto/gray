@@ -18,6 +18,7 @@ import type { Space } from "@/lib/domain/types";
 import { formatArea, isBelow } from "../format";
 import { booleanParam, numberParam, wordListParam } from "../params";
 import type { RuleEvaluator, RuleOutcome, RuleParams } from "../types";
+import { classifyRoom } from "./room-classification";
 
 export interface RoomAreaParams {
   minAreaMm2: number;
@@ -35,19 +36,17 @@ export function parseRoomAreaParams(params: RuleParams): RoomAreaParams {
   };
 }
 
-const firstMatch = (text: string, keywords: readonly string[]): string | null => keywords.find((keyword) => text.includes(keyword)) ?? null;
-
 function declaredArea(space: Space): number | null {
   return space.declaredNetFloorAreaMm2 !== null && space.declaredNetFloorAreaMm2 > 0 ? space.declaredNetFloorAreaMm2 : null;
 }
 
 export const evaluateHabitableRoomMinArea: RuleEvaluator = (model, rawParams): RuleOutcome => {
   const params = parseRoomAreaParams(rawParams);
-  const outcome: RuleOutcome = { checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [] };
+  const outcome: RuleOutcome = { checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [], notes: [] };
 
   for (const space of model.spaces) {
-    const text = space.classificationText.trim().toLowerCase();
-    if (text === "") {
+    const room = classifyRoom(space.classificationText, params.habitableKeywords, params.excludeKeywords);
+    if (room.kind === "unnamed") {
       outcome.skipped.push({
         elementId: space.id,
         elementName: space.name,
@@ -55,15 +54,11 @@ export const evaluateHabitableRoomMinArea: RuleEvaluator = (model, rawParams): R
       });
       continue;
     }
-    if (firstMatch(text, params.excludeKeywords) !== null) {
+    if (room.kind !== "habitable") {
       outcome.notApplicableElementIds.push(space.id);
       continue;
     }
-    const habitableKeyword = firstMatch(text, params.habitableKeywords);
-    if (habitableKeyword === null) {
-      outcome.notApplicableElementIds.push(space.id);
-      continue;
-    }
+    const habitableKeyword = room.keyword;
 
     const declared = declaredArea(space);
     const measured = space.geometryDims?.footprintAreaMm2 ?? null;

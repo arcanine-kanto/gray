@@ -5,11 +5,10 @@ A browser-based tool that checks an **IFC building model** against a configurabl
 life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
 (measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
 
-> **Status: Phase 5 of 8**: load an IFC file (or the built-in non-compliant demo house), and the app checks door width and
-> habitable-room area against rules held as JSON data. Violations are red in the 3D view, passing elements green, everything else faint grey;
-> click an element, or a row in the results table, to see what was measured, what is required, the clause and where the number came from.
-> Editable rules, the remaining rules and export arrive in later phases.
-> See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the phase reports in `docs/` ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md), [4](docs/PHASE-4-REPORT.md), [5](docs/PHASE-5-REPORT.md)).
+> **Status: Phase 6 of 8**: load an IFC file (or the built-in non-compliant demo house) and the app checks five rules held as JSON data: door width,
+> habitable-room area, ceiling height, stair riser and tread, and window-to-floor ratio. Each rule can be switched on or off and its thresholds edited, and the
+> results, the red / green 3D highlighting and the explanations update at once. Export (CSV / JSON), error and performance polish, and deployment arrive in later phases.
+> See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the phase reports in `docs/` ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md), [4](docs/PHASE-4-REPORT.md), [5](docs/PHASE-5-REPORT.md), [6](docs/PHASE-6-REPORT.md)).
 
 > **Rule values are placeholders.** Thresholds and clause references in this project are *not*
 > verified against the regulation text. Each is tracked in [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md)

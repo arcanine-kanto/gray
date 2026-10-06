@@ -14,13 +14,15 @@ interface ElementDetailsProps {
   findings: ElementFindings | undefined;
   skipped: SkippedNote[];
   notApplicable: RuleNote[];
+  /** Data-quality remarks from the rules (how a value was obtained, what was not trusted). */
+  notes: (RuleNote & { message: string })[];
   onClear: () => void;
 }
 
 /** Everything the rules say about one selected element: what was measured, what is required, which clause, and where the number came from. */
-export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, onClear }: ElementDetailsProps) {
+export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, notes, onClear }: ElementDetailsProps) {
   const title = info?.name ?? `${meshType ?? "Element"} #${elementId}`;
-  const nothing = !findings && skipped.length === 0 && notApplicable.length === 0;
+  const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
     <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
       <header className="flex items-start justify-between gap-2">
@@ -42,8 +44,8 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </p>
       )}
 
-      {findings?.violations.map((violation) => (
-        <div key={violation.ruleId} className="space-y-1 rounded-md border border-red-600/30 bg-red-600/5 p-2">
+      {findings?.violations.map((violation, index) => (
+        <div key={`${violation.ruleId}|${index}`} className="space-y-1 rounded-md border border-red-600/30 bg-red-600/5 p-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">{violation.ruleName}</span>
             <SeverityLabel severity={violation.severity} />
@@ -68,6 +70,12 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
       {findings?.estimated && (
         <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D geometry, because the IFC file does not declare it.</p>
       )}
+
+      {notes.map((note, index) => (
+        <p key={`${note.ruleId}|${index}`} className="rounded-md border border-amber-600/30 bg-amber-600/5 p-2 text-sm">
+          <Badge variant="outline">Note</Badge> {note.message}
+        </p>
+      ))}
 
       {skipped.map((item) => (
         <p key={item.ruleId} className="text-sm">

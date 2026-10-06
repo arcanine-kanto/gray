@@ -16,9 +16,30 @@
         "allowGeometryFallback": true
       },
       "paramMeta": [
-        { "key": "minWidthMm", "label": "Minimum clear width", "kind": "mm", "min": 0, "max": 5000, "step": 10, "help": "PLACEHOLDER value: verify against the regulation." },
-        { "key": "clearWidthDeductionMm", "label": "Frame allowance subtracted from OverallWidth", "kind": "mm", "min": 0, "max": 1000, "step": 5, "help": "IFC OverallWidth is the overall width, not the clear opening. 0 = use it as is." },
-        { "key": "allowGeometryFallback", "label": "Estimate width from the 3D model when the IFC has none", "kind": "boolean", "help": "Estimates usually include the frame, so they overstate the opening." }
+        {
+          "key": "minWidthMm",
+          "label": "Minimum clear width",
+          "kind": "mm",
+          "min": 0,
+          "max": 5000,
+          "step": 10,
+          "help": "PLACEHOLDER value: verify against the regulation."
+        },
+        {
+          "key": "clearWidthDeductionMm",
+          "label": "Frame allowance subtracted from OverallWidth",
+          "kind": "mm",
+          "min": 0,
+          "max": 1000,
+          "step": 5,
+          "help": "IFC OverallWidth is the overall width, not the clear opening. 0 = use it as is."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Estimate width from the 3D model when the IFC has none",
+          "kind": "boolean",
+          "help": "Estimates usually include the frame, so they overstate the opening."
+        }
       ],
       "evaluatorId": "door-clear-width"
     },
@@ -34,17 +55,269 @@
       "enabled": true,
       "params": {
         "minAreaMm2": 9000000,
-        "habitableKeywords": ["bedroom", "bed room", "living", "dining", "drawing", "study", "family room", "master"],
-        "excludeKeywords": ["toilet", "bath", "wc", "washroom", "kitchen", "store", "storage", "utility", "passage", "corridor", "hallway", "lobby", "foyer", "stair", "roof", "garage", "balcony", "terrace", "shaft", "lift", "closet", "pantry", "laundry"],
+        "habitableKeywords": [
+          "bedroom",
+          "bed room",
+          "living",
+          "dining",
+          "drawing",
+          "study",
+          "family room",
+          "master"
+        ],
+        "excludeKeywords": [
+          "toilet",
+          "bath",
+          "wc",
+          "washroom",
+          "kitchen",
+          "store",
+          "storage",
+          "utility",
+          "passage",
+          "corridor",
+          "hallway",
+          "lobby",
+          "foyer",
+          "stair",
+          "roof",
+          "garage",
+          "balcony",
+          "terrace",
+          "shaft",
+          "lift",
+          "closet",
+          "pantry",
+          "laundry"
+        ],
         "allowGeometryFallback": true
       },
       "paramMeta": [
-        { "key": "minAreaMm2", "label": "Minimum floor area", "kind": "mm2", "min": 0, "max": 100000000, "step": 100000, "help": "PLACEHOLDER value (9.0 m2): verify against the regulation." },
-        { "key": "habitableKeywords", "label": "Room names that count as habitable", "kind": "text-list", "help": "A room is checked if its name contains one of these words." },
-        { "key": "excludeKeywords", "label": "Room names that are never checked", "kind": "text-list", "help": "Wins over the habitable list: a name containing any of these is not checked." },
-        { "key": "allowGeometryFallback", "label": "Measure the area from the 3D model when the IFC has none", "kind": "boolean", "help": "Uses the floor area of the room volume." }
+        {
+          "key": "minAreaMm2",
+          "label": "Minimum floor area",
+          "kind": "mm2",
+          "min": 0,
+          "max": 100000000,
+          "step": 100000,
+          "help": "PLACEHOLDER value (9.0 m2): verify against the regulation."
+        },
+        {
+          "key": "habitableKeywords",
+          "label": "Room names that count as habitable",
+          "kind": "text-list",
+          "help": "A room is checked if its name contains one of these words."
+        },
+        {
+          "key": "excludeKeywords",
+          "label": "Room names that are never checked",
+          "kind": "text-list",
+          "help": "Wins over the habitable list: a name containing any of these is not checked."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Measure the area from the 3D model when the IFC has none",
+          "kind": "boolean",
+          "help": "Uses the floor area of the room volume."
+        }
       ],
       "evaluatorId": "habitable-room-min-area"
+    },
+    {
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "id": "min-ceiling-height",
+      "name": "Minimum ceiling height",
+      "description": "Every room must have at least the minimum height from floor to ceiling.",
+      "category": "height",
+      "params": {
+        "minHeightMm": 2400,
+        "excludeKeywords": [
+          "roof",
+          "shaft",
+          "lift",
+          "void",
+          "stair"
+        ],
+        "allowGeometryFallback": true,
+        "allowStoreyFallback": true
+      },
+      "paramMeta": [
+        {
+          "key": "minHeightMm",
+          "label": "Minimum ceiling height",
+          "kind": "mm",
+          "min": 0,
+          "max": 10000,
+          "step": 10,
+          "help": "PLACEHOLDER value: verify against the regulation."
+        },
+        {
+          "key": "excludeKeywords",
+          "label": "Room names that are never checked",
+          "kind": "text-list",
+          "help": "A room whose name contains any of these words is not checked."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Use the height of the 3D room volume when the IFC has none",
+          "kind": "boolean",
+          "help": "An estimate."
+        },
+        {
+          "key": "allowStoreyFallback",
+          "label": "Use storey-to-storey height as a last resort",
+          "kind": "boolean",
+          "help": "Gross height: includes the floor slab, so it overstates the clear height."
+        }
+      ],
+      "evaluatorId": "min-ceiling-height"
+    },
+    {
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "id": "stair-riser-tread",
+      "name": "Stair riser height and tread depth",
+      "description": "Each stair flight must not have risers higher than the maximum, nor treads shallower than the minimum.",
+      "category": "stairs",
+      "params": {
+        "maxRiserHeightMm": 190,
+        "minTreadDepthMm": 250,
+        "maxDeclaredToGeometryRatio": 1.5,
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        {
+          "key": "maxRiserHeightMm",
+          "label": "Maximum riser height",
+          "kind": "mm",
+          "min": 0,
+          "max": 1000,
+          "step": 5,
+          "help": "PLACEHOLDER value: verify against the regulation."
+        },
+        {
+          "key": "minTreadDepthMm",
+          "label": "Minimum tread depth",
+          "kind": "mm",
+          "min": 0,
+          "max": 1000,
+          "step": 5,
+          "help": "PLACEHOLDER value: verify against the regulation."
+        },
+        {
+          "key": "maxDeclaredToGeometryRatio",
+          "label": "Distrust a declared riser height that differs from the 3D model by more than (times)",
+          "kind": "number",
+          "min": 1.05,
+          "max": 20,
+          "step": 0.05,
+          "help": "Catches exporter unit errors. The model's own measurement is then used instead."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Estimate the riser height from the 3D model when needed",
+          "kind": "boolean",
+          "help": "Total rise divided by the number of risers."
+        }
+      ],
+      "evaluatorId": "stair-riser-tread"
+    },
+    {
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "id": "window-floor-area-ratio",
+      "name": "Window-to-floor area ratio",
+      "description": "In every habitable room the window area must be at least the minimum share of the floor area.",
+      "category": "light-ventilation",
+      "params": {
+        "minRatio": 0.1,
+        "proximityMm": 300,
+        "habitableKeywords": [
+          "bedroom",
+          "bed room",
+          "living",
+          "dining",
+          "drawing",
+          "study",
+          "family room",
+          "master"
+        ],
+        "excludeKeywords": [
+          "toilet",
+          "bath",
+          "wc",
+          "washroom",
+          "kitchen",
+          "store",
+          "storage",
+          "utility",
+          "passage",
+          "corridor",
+          "hallway",
+          "lobby",
+          "foyer",
+          "stair",
+          "roof",
+          "garage",
+          "balcony",
+          "terrace",
+          "shaft",
+          "lift",
+          "closet",
+          "pantry",
+          "laundry"
+        ],
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        {
+          "key": "minRatio",
+          "label": "Minimum window area as a share of floor area",
+          "kind": "ratio",
+          "min": 0,
+          "max": 1,
+          "step": 0.005,
+          "help": "PLACEHOLDER value (10%): verify against the regulation."
+        },
+        {
+          "key": "proximityMm",
+          "label": "How close a window must be to a room, when the IFC does not link them",
+          "kind": "mm",
+          "min": 0,
+          "max": 2000,
+          "step": 50,
+          "help": "Windows are found by position. This can include a neighbour's window, so it is an upper bound."
+        },
+        {
+          "key": "habitableKeywords",
+          "label": "Room names that count as habitable",
+          "kind": "text-list",
+          "help": "A room is checked if its name contains one of these words."
+        },
+        {
+          "key": "excludeKeywords",
+          "label": "Room names that are never checked",
+          "kind": "text-list",
+          "help": "Wins over the habitable list."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Measure areas and find windows from the 3D model when the IFC has no data",
+          "kind": "boolean",
+          "help": "Estimates."
+        }
+      ],
+      "evaluatorId": "window-floor-area-ratio"
     }
   ]
 }

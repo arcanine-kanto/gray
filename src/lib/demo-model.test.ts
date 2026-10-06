@@ -28,9 +28,10 @@ describe("demo model", () => {
     }
   });
 
-  it("running the rules on the demo gives its four planted violations", () => {
+  it("running the rules on the demo gives its nine planted violations on five elements", () => {
     const report = runRules(demo.building, defaultRuleDefinitions(), "t");
-    expect(report.violations.map((v) => v.elementId).sort()).toEqual(["12", "13", "22", "23"]);
+    expect(report.violations).toHaveLength(9);
+    expect([...new Set(report.violations.map((v) => v.elementId))].sort()).toEqual(["12", "13", "22", "23", "40"]);
   });
 
   it("every violating element can be drawn (it has a mesh) so it can be highlighted", () => {

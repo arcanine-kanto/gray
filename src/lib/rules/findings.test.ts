@@ -3,8 +3,9 @@ import { nonCompliantModel } from "@/lib/domain/fixtures/models";
 import { defaultRuleDefinitions } from "./config";
 import { runRules } from "./engine";
 import { indexReport } from "./findings";
+import { DOOR_AND_ROOM, rulesNamed } from "./test-helpers";
 
-const report = runRules(nonCompliantModel(), defaultRuleDefinitions(), "t");
+const report = runRules(nonCompliantModel(), rulesNamed(...DOOR_AND_ROOM), "t"); // rules 1 and 2 only: the all-rules view is tested below
 const index = indexReport(report);
 
 describe("indexReport on the non-compliant fixture", () => {
@@ -65,5 +66,27 @@ describe("indexReport edge cases", () => {
   it("an empty report gives empty indexes", () => {
     const idx = indexReport(runRules(nonCompliantModel(), [], "t"));
     expect(idx.evaluated.size + idx.skipped.size + idx.notApplicable.size).toBe(0);
+  });
+});
+
+describe("indexReport with all five rules", () => {
+  const all = indexReport(runRules(nonCompliantModel(), defaultRuleDefinitions(), "t"));
+
+  it("an element failing several rules lists each violation (room 12 fails area, ceiling height and window share)", () => {
+    expect(all.evaluated.get("12")!.violations.map((v) => v.ruleId).sort()).toEqual(["habitable-room-min-area", "min-ceiling-height", "window-floor-area-ratio"]);
+  });
+
+  it("the stair flight has two violations (riser and tread) from one rule", () => {
+    expect(all.evaluated.get("40")!.violations.map((v) => v.comparison).sort()).toEqual(["max", "min"]);
+  });
+
+  it("the failing elements are exactly the planted ones", () => {
+    const failing = [...all.evaluated.values()].filter((e) => e.status === "fail").map((e) => e.elementId).sort();
+    expect(failing).toEqual(["12", "13", "22", "23", "40"]);
+  });
+
+  it("carries rule notes by element (the unlinked Study window is found by position)", () => {
+    expect(all.notes.get("17")![0].message).toMatch(/found by position/);
+    expect(all.notes.get("13")![0].message).toMatch(/No windows were found/);
   });
 });

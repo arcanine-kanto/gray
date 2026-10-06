@@ -4,7 +4,7 @@ import { Building2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ResultsPanel } from "@/components/panels/results-panel";
-import { RulesPanel } from "@/components/panels/rules-panel";
+import { RulesPanel, type RuleStatus } from "@/components/panels/rules-panel";
 import { SamplesPanel } from "@/components/panels/samples-panel";
 import { UploadPanel, type SelectedFile } from "@/components/panels/upload-panel";
 import { ViewerEmptyState } from "@/components/panels/viewer-empty-state";
@@ -14,7 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { createDemoModel } from "@/lib/demo-model";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
-import { defaultRuleDefinitions, indexReport, runRules, type ComplianceReport } from "@/lib/rules";
+import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
 import type { ViewerStatus } from "@/components/viewer/viewer-scene";
 
 // The viewer is client-only: three.js and WebGL need `window`, which does not exist during server rendering.
@@ -53,8 +53,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function AppShell() {
   const [selected, setSelected] = useState<SelectedFile | null>(null);
   const [load, setLoad] = useState<LoadState>({ status: "idle" });
-  // The rules that run. Phase 6 lets the user edit them; for now these are the defaults from rules.config.json.
-  const [rules] = useState(defaultRuleDefinitions);
+  // The rules that run, as the user has edited them (on/off, thresholds). They start as the defaults from rules.config.json.
+  const [rules, setRules] = useState(defaultRuleDefinitions);
+  // Async loading finishes later than the click that started it, so it reads the CURRENT rules from here, not from a stale closure.
+  const rulesRef = useRef(rules);
+  const [resetNonce, setResetNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
@@ -62,7 +65,20 @@ export function AppShell() {
 
   /** Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine. */
   function check(result: LoadedIfc): LoadState {
-    return { status: "ready", result, report: runRules(result.building, rules, new Date().toISOString()) };
+    return { status: "ready", result, report: runRules(result.building, rulesRef.current, new Date().toISOString()) };
+  }
+
+  /** The user changed a rule: remember it and re-run the rules on the model that is already loaded (cheap: milliseconds). */
+  function changeRules(next: RuleDefinition[]) {
+    rulesRef.current = next;
+    setRules(next);
+    const generatedAt = new Date().toISOString();
+    setLoad((current) => (current.status === "ready" ? { ...current, report: runRules(current.result.building, next, generatedAt) } : current));
+  }
+
+  function resetRules() {
+    setResetNonce((n) => n + 1); // makes every settings field re-read its value
+    changeRules(defaultRuleDefinitions());
   }
 
   async function startLoad(file: SelectedFile) {
@@ -112,6 +128,12 @@ export function AppShell() {
     if (elementId && options?.focus) setFocusNonce((n) => n + 1);
   }
 
+  /** What each rule found, shown beside its switch. */
+  const ruleStatuses = useMemo(() => {
+    if (load.status !== "ready") return null;
+    return new Map<string, RuleStatus>(load.report.results.map((r) => [r.ruleId, { violations: r.violations.length, error: r.error }]));
+  }, [load]);
+
   // Which elements to paint red / green. Elements missing from the map are painted as grey context.
   // null while no rule has run, so the viewer then shows the file's own colours.
   const statuses = useMemo(() => {
@@ -150,7 +172,14 @@ export function AppShell() {
               </Section>
               <Separator />
               <Section title="2. Rules">
-                <RulesPanel />
+                <RulesPanel
+                  rules={rules}
+                  statuses={ruleStatuses}
+                  resetNonce={resetNonce}
+                  onToggle={(id, enabled) => changeRules(withRuleEnabled(rules, id, enabled))}
+                  onParamChange={(id, key, value: ParamValue) => changeRules(withRuleParam(rules, id, key, value))}
+                  onReset={resetRules}
+                />
               </Section>
             </div>
           </ScrollArea>

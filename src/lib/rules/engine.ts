@@ -19,6 +19,7 @@ function failedResult(rule: RuleDefinition, error: string): RuleResult {
     notApplicableElementIds: [],
     violations: [],
     skipped: [],
+    notes: [],
     error,
   };
 }
@@ -43,6 +44,7 @@ function runOne(model: BuildingModel, rule: RuleDefinition): RuleResult {
       notApplicableElementIds: outcome.notApplicableElementIds,
       violations,
       skipped: outcome.skipped,
+      notes: outcome.notes,
       error: null,
     };
   } catch (error) {

@@ -57,7 +57,7 @@ export function compliantModel(): BuildingModel {
 
 /**
  * The deliberately failing house. `NON_COMPLIANT_EXPECTATIONS` lists what each rule must say about it.
- * Rooms, with the floor area each one has:
+ * Rooms, with the floor area each one has (window ratios, ceiling heights and the stair are listed in NON_COMPLIANT_EXPECTATIONS):
  *   Living room 20 m2 (ok) | Bedroom 1 10.5 m2 (ok) | Bedroom 2 7 m2 (FAILS, declared) | Bedroom 3 6.5 m2 (FAILS, geometry only)
  *   Kitchen 4 m2 and Bathroom 2.55 m2 (not habitable by name) | a room with no name (skipped) | Study exactly 9 m2 (boundary: passes)
  */
@@ -83,9 +83,11 @@ export function nonCompliantModel(): BuildingModel {
     makeDoor(25, { name: "Study door", storeyId: g, declaredWidthMm: 800, declaredHeightMm: 2100, box: doorBox(8300, 4000, 800) }), // exactly at the placeholder minimum
   ];
   model.windows = [
-    makeWindow(30, { name: "Living window", storeyId: g, declaredWidthMm: 1800, declaredHeightMm: 1200, box: windowBox(1000, 4000, 1800, 1200) }),
-    makeWindow(31, { name: "Bedroom 1 window", storeyId: g, declaredWidthMm: 1200, declaredHeightMm: 1200, box: windowBox(6000, 3000, 1200, 1200) }),
-    makeWindow(32, { name: "Bedroom 2 window", storeyId: g, declaredWidthMm: 600, declaredHeightMm: 600, box: windowBox(9000, 2800, 600, 600) }), // 0.36 m2 in a 7 m2 room (later rule)
+    // Each window sits in the wall of its own room. 30-32 are linked to their rooms by IFC space boundaries; 33 is NOT linked (found by position).
+    makeWindow(30, { name: "Living window", storeyId: g, declaredWidthMm: 1800, declaredHeightMm: 1200, box: windowBox(1000, -200, 1800, 1200) }),
+    makeWindow(31, { name: "Bedroom 1 window", storeyId: g, declaredWidthMm: 1200, declaredHeightMm: 1200, box: windowBox(5600, -200, 1200, 1200) }),
+    makeWindow(32, { name: "Bedroom 2 window", storeyId: g, declaredWidthMm: 600, declaredHeightMm: 600, box: windowBox(9000, -200, 600, 600) }), // 0.36 m2 in a 7 m2 room
+    makeWindow(33, { name: "Study window", storeyId: g, declaredWidthMm: 1200, declaredHeightMm: 1200, box: windowBox(8700, 7000, 1200, 1200) }),
   ];
   model.stairFlights = [
     // 16 risers of 220 mm, treads of 200 mm: steep (for the stair rule in a later phase). Total rise 3520 mm.
@@ -96,6 +98,7 @@ export function nonCompliantModel(): BuildingModel {
 
 /** What each of the first two rules must report for `nonCompliantModel()`. Ids are element ids (String(expressId)). */
 export const NON_COMPLIANT_EXPECTATIONS = {
+  // Placeholder thresholds in rules.config.json: door 800 mm, room 9 m2, ceiling 2400 mm, riser max 190 mm, tread min 250 mm, window share 10%.
   doorClearWidth: {
     violations: ["22", "23"], // 700 mm (IFC) and 650 mm (geometry)
     passes: ["20", "21", "25"], // 25 sits exactly on the 800 mm minimum
@@ -108,5 +111,21 @@ export const NON_COMPLIANT_EXPECTATIONS = {
     skipped: ["16"], // no name
     notApplicable: ["14", "15"], // kitchen, bathroom
     geometryFallback: ["13"],
+  },
+  minCeilingHeight: {
+    violations: ["12"], // Bedroom 2: declared Height 2300 mm
+    passes: ["10", "11", "13", "14", "15", "16", "17"],
+    geometryFallback: ["13", "14", "15", "16", "17"], // rooms with no declared height are measured from their 3D volume (2700 mm)
+  },
+  stairRiserTread: {
+    violations: ["40", "40"], // riser 220 mm (> 190) and tread 200 mm (< 250), both from the IFC and consistent with the geometry
+    passes: [],
+  },
+  windowFloorAreaRatio: {
+    violations: ["12", "13"], // Bedroom 2: 0.36 / 7.0 = 5.1% (IFC links); Bedroom 3: no window anywhere near (by position)
+    passes: ["10", "11", "17"], // 17 (Study) passes only through the position-based link
+    skipped: ["16"], // no name
+    notApplicable: ["14", "15"],
+    geometryFallback: ["13", "17"],
   },
 } as const;

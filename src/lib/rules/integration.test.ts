@@ -22,7 +22,7 @@ describe("duplex apartment (IFC2x3): room areas exist only as geometry", () => {
     const { building } = await load("duplex-apartment-ifc2x3.ifc");
     const report = runRules(building, defaultRuleDefinitions(), "t");
     expect(report.summary.rulesWithErrors).toBe(0);
-    expect(report.summary.rulesRun).toBe(2);
+    expect(report.summary.rulesRun).toBe(5);
   });
 
   it("flags exactly the doors whose declared OverallWidth is below the minimum (checked independently)", async () => {

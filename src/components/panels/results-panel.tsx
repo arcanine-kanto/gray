@@ -55,10 +55,17 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
             findings={index.evaluated.get(selectedId)}
             skipped={index.skipped.get(selectedId) ?? []}
             notApplicable={index.notApplicable.get(selectedId) ?? []}
+            notes={index.notes.get(selectedId) ?? []}
             onClear={() => onSelect(null)}
           />
         )}
-        <ViolationsTable violations={report.violations} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+        {report.summary.rulesRun === 0 ? (
+          <p className="rounded-md border p-3 text-sm" role="status">
+            All rules are switched off, so nothing was checked. Switch a rule on under &ldquo;2. Rules&rdquo;.
+          </p>
+        ) : (
+          <ViolationsTable violations={report.violations} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+        )}
         <SkippedList index={index} info={elementInfo} onSelect={(id) => onSelect(id, { focus: true })} />
       </TabsContent>
       <TabsContent value="data" className="pt-3">

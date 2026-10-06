@@ -19,3 +19,6 @@ export function formatValue(value: number, unit: "mm" | "mm2" | "ratio" | "count
 /** A measured value counts as failing only if it is below the minimum by more than rounding noise. */
 const EPSILON = 1e-6;
 export const isBelow = (measured: number, minimum: number): boolean => measured + EPSILON < minimum;
+
+/** A measured value counts as exceeding a maximum only if it is above it by more than rounding noise. */
+export const isAbove = (measured: number, maximum: number): boolean => measured - EPSILON > maximum;

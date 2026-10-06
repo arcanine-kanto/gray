@@ -34,7 +34,40 @@ For each row: find the clause in the official text, then fill in the clause numb
 | 2.6 | Area measured from geometry | floor area of the room volume | When the IFC has no `NetFloorArea`, the area is measured from the 3D room volume. Decide whether that is an acceptable basis for the regulation's area definition. | [ ] |
 | 2.7 | `severity` | `error` | Hard violation or warning. | [ ] |
 
-## Rules not built yet (they will arrive with placeholders in Phase 6)
+## Rule 3: Minimum ceiling height (`min-ceiling-height`)
 
-Each will be added to this file when its rule is implemented: minimum ceiling / storey clear height, stair riser height and tread depth,
-window-to-floor area ratio. Stretch rules (corridor width, exit travel distance) only if approved.
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 3.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause number that sets a minimum room / ceiling height. | [ ] |
+| 3.2 | `minHeightMm` | `2400` | The required minimum, and what it is measured between (floor finish to ceiling finish, floor to slab soffit...). | [ ] |
+| 3.3 | Which rooms | every room except those whose name contains an exclude keyword | Whether the minimum differs by room (habitable room, kitchen, bathroom, corridor, store), by floor, or by ventilation (air-conditioned or not), and whether it applies to mezzanines or basements. | [ ] |
+| 3.4 | `excludeKeywords` | `roof, shaft, lift, void, stair` | Which spaces the regulation does not cover. | [ ] |
+| 3.5 | Height basis used when the IFC has no clear height | room Height quantity (gross), else the 3D room volume, else storey-to-storey (gross, includes the slab) | Whether a gross height is an acceptable stand-in for the regulation's height. All three overstate a clear height, so a pass on them is weaker evidence. | [ ] |
+| 3.6 | `severity` | `error` | Hard violation or warning. | [ ] |
+
+## Rule 4: Stair riser height and tread depth (`stair-riser-tread`)
+
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 4.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause number(s) for stair riser and tread. Check whether exit stairs of a building are governed by NBC 2016 (Part 4, Fire and Life Safety) instead, and set `standard` accordingly. | [ ] |
+| 4.2 | `maxRiserHeightMm` | `190` | The maximum riser height. | [ ] |
+| 4.3 | `minTreadDepthMm` | `250` | The minimum tread depth, and whether it is measured to or excluding the nosing. | [ ] |
+| 4.4 | One value for all stairs? | one value for every flight | Whether the limits differ by building use or type (residential, public, assembly), by stair kind (main, service, fire escape, spiral), or by width. | [ ] |
+| 4.5 | `maxDeclaredToGeometryRatio` | `1.5` | NOT a regulatory value: a data-quality tolerance. A declared riser that differs from the 3D model by more than this factor is not trusted (it caught a real exporter error). Decide whether 1.5 is the right sensitivity. | [ ] |
+| 4.6 | Accuracy of estimated risers | riser = total rise / number of risers, from the flight's bounding box | A riser estimated this way is only good to a few percent (the Duplex gives 191 mm against a 190 mm placeholder limit). Decide whether a tolerance band should apply before an *estimated* riser is called a violation. | [ ] |
+| 4.7 | `severity` | `error` | Hard violation or warning. | [ ] |
+
+## Rule 5: Window-to-floor area ratio (`window-floor-area-ratio`)
+
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 5.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause number that sets the minimum window / opening area for a habitable room. | [ ] |
+| 5.2 | `minRatio` | `0.1` (10 %) | The required share, and the basis: total window area, glazed area, or openable (ventilation) area, against net floor area. The software measures overall window width x height. | [ ] |
+| 5.3 | One value for all rooms? | one value for every habitable room | Whether it differs by room type, by window position (external wall, shaft, adjoining room), or by climate zone. | [ ] |
+| 5.4 | `habitableKeywords` / `excludeKeywords` | same lists as rule 2 | Same questions as 2.4 and 2.5. | [ ] |
+| 5.5 | `proximityMm` | `300` | NOT a regulatory value: how close a window must be to a room to count when the IFC does not link them. Windows found this way are an upper bound (a neighbour's window may be included). Decide whether a result that rests on it should be a violation or only a warning. | [ ] |
+| 5.6 | `severity` | `error` | Hard violation or warning. | [ ] |
+
+## Stretch rules
+
+Corridor minimum width and exit travel distance are built only if approved, and would be added to this file at that point.

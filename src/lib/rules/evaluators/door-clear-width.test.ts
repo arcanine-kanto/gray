@@ -98,7 +98,7 @@ describe("door-clear-width", () => {
   });
 
   it("a model with no doors gives an empty outcome", () => {
-    expect(evaluateDoorClearWidth(withDoors(), PARAMS)).toEqual({ checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [] });
+    expect(evaluateDoorClearWidth(withDoors(), PARAMS)).toEqual({ checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [], notes: [] });
   });
 
   it("rejects bad parameters with a message naming the parameter", () => {
