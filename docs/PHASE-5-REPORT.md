@@ -32,7 +32,7 @@
 
 ## How it was verified
 
-164 unit tests (81 + 14 new this phase: `indexReport`, fixture meshes, demo model, element index) plus a headless-Chromium run of the **production build** (25 checks,
+164 unit tests (14 new this phase: `indexReport`, fixture meshes, demo model, element index) plus a headless-Chromium run of the **production build** (25 checks,
 scripts kept outside the repo as Playwright is not a project dependency). It reads the real WebGL canvas: a small PNG decoder finds red and green pixels in a screenshot,
 the test clicks a red pixel with the real mouse, and checks the result.
 
