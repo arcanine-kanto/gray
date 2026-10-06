@@ -86,7 +86,10 @@ export class ViewerScene {
     if (box.isEmpty()) return;
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const radius = Math.max(sphere.radius, 0.01);
-    const distance = (radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))) * 1.05;
+    // Fit the sphere inside the NARROWER of the vertical and horizontal fields of view (a portrait viewport is limited by its width).
+    const halfVertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const halfHorizontal = Math.atan(Math.tan(halfVertical) * this.camera.aspect);
+    const distance = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * 1.05;
 
     // A pleasant 3/4 view from above, looking at the centre.
     const direction = new THREE.Vector3(1, 0.75, 1).normalize();

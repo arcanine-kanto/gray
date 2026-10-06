@@ -35,6 +35,14 @@ export const SAMPLES: readonly SampleModel[] = [
     sizeBytes: 141965,
   },
   {
+    id: "sports-hall",
+    file: "sports-hall-ifc4.ifc",
+    name: "Sports hall",
+    description: "Revit-exported sports hall in Amersfoort: 21 doors, 69 windows, 48 rooms with area quantities.",
+    schema: "IFC4",
+    sizeBytes: 2959580,
+  },
+  {
     id: "wall-with-window",
     file: "wall-with-opening-and-window-ifc4.ifc",
     name: "Wall with window",

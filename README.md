@@ -5,9 +5,10 @@ A browser-based tool that checks an **IFC building model** against a configurabl
 life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
 (measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
 
-> **Status: Phase 2 of 8**: IFC files load in the browser (web-ifc WASM) and render in 3D, with bundled
-> sample models. Data extraction, the rule engine and violation highlighting arrive in later phases.
-> See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/PHASE-2-REPORT.md`](docs/PHASE-2-REPORT.md) for test results.
+> **Status: Phase 3 of 8**: IFC files load in the browser (web-ifc WASM), render in 3D, and are turned into a normalized
+> building model (storeys, rooms, doors, windows, stair flights, walls, all in millimetres) with a report of what data the file is
+> missing. The rule engine and violation highlighting arrive in later phases.
+> See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the phase reports in `docs/` ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md)) for test results.
 
 > **Rule values are placeholders.** Thresholds and clause references in this project are *not*
 > verified against the regulation text. Each is tracked in `docs/TODO-VERIFY.md` (created in Phase 4)
@@ -43,7 +44,7 @@ cross-origin HTTP headers are required.
 
 ## Sample models
 
-`public/samples/` holds four small IFC files from buildingSMART (CC BY 4.0), listed in the left panel. Sources,
+`public/samples/` holds five IFC files from buildingSMART (CC BY 4.0), listed in the left panel. Sources,
 attributions and licences: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
 
 ## Tech stack

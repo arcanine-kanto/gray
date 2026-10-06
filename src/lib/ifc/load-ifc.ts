@@ -11,11 +11,13 @@
  * Kept as a single async function with transferable output so it can move into a Web Worker later
  * if large files freeze the UI (measurements are in docs/PHASE-2-REPORT.md).
  */
-import { IfcAPI, LogLevel } from "web-ifc";
-import type { ElementMesh } from "@/lib/domain/types";
+import { IFCSPACE, IfcAPI, LogLevel } from "web-ifc";
+import type { BuildingModel, ElementMesh, ExtractionReport } from "@/lib/domain/types";
+import { extractBuildingModel } from "./extract";
 import { computeBounds, ElementGeometryBuilder, type Bounds, type Rgba } from "./geometry";
+import { createWebIfcReader } from "./reader";
 
-export type LoadStage = "initialising" | "parsing" | "geometry";
+export type LoadStage = "initialising" | "parsing" | "geometry" | "extracting";
 
 export interface LoadOptions {
   /**
@@ -40,6 +42,8 @@ export interface LoadStats {
   parseMs: number;
   /** Time spent streaming geometry and merging it into meshes. */
   geometryMs: number;
+  /** Time spent reading properties and building the normalized building model. */
+  extractMs: number;
   /** IFC type name -> number of drawable elements, e.g. { IfcWall: 12 }. */
   countsByType: Record<string, number>;
 }
@@ -48,7 +52,14 @@ export interface LoadedIfc {
   fileName: string;
   /** e.g. "IFC2X3", "IFC4", "IFC4X3_ADD2" */
   schema: string;
+  /** Drawable elements (walls, doors, slabs...). Spaces are NOT here: they would fill every room and hide the building. */
   meshes: ElementMesh[];
+  /** Geometry of the IfcSpaces, kept apart so the viewer can show or hide rooms. web-ifc skips spaces unless asked. */
+  spaceMeshes: ElementMesh[];
+  /** The normalized model the rule engine works on (plain objects, millimetres). */
+  building: BuildingModel;
+  /** What was found and what was missing while building it. */
+  report: ExtractionReport;
   /** Bounding box of all geometry, mm, IFC axes (origin-shifted when coordinateToOrigin is on). */
   bounds: Bounds;
   stats: LoadStats;
@@ -106,49 +117,60 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     onProgress?.("geometry");
     await yieldToBrowser();
     const geometryStart = performance.now();
-    const meshes: ElementMesh[] = [];
-    const countsByType: Record<string, number> = {};
-    const typeNameByCode = new Map<number, string>();
-    let triangleCount = 0;
     const openModelId = modelId;
+    const typeNameByCode = new Map<number, string>();
+    const typeName = (code: number): string => {
+      let name = typeNameByCode.get(code);
+      if (name === undefined) {
+        name = api.GetNameFromTypeCode(code);
+        typeNameByCode.set(code, name);
+      }
+      return name;
+    };
 
-    api.StreamAllMeshes(openModelId, (flatMesh) => {
-      const builder = new ElementGeometryBuilder();
-      const placed = flatMesh.geometries;
-      for (let i = 0; i < placed.size(); i++) {
-        const placement = placed.get(i);
-        const geometry = api.GetGeometry(openModelId, placement.geometryExpressID);
-        try {
-          // These are views into WASM memory: the builder copies them before the geometry is freed below.
-          const vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
-          const indices = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
-          const color: Rgba = [placement.color.x, placement.color.y, placement.color.z, placement.color.w];
-          builder.addPlacedGeometry(vertices, indices, placement.flatTransformation, color);
-        } finally {
-          geometry.delete();
+    /** Stream meshes (all drawable types, or only `types`), one merged mesh per element. */
+    const streamMeshes = (types: number[] | null): ElementMesh[] => {
+      const result: ElementMesh[] = [];
+      const onMesh = (flatMesh: Parameters<Parameters<typeof api.StreamAllMeshes>[1]>[0]) => {
+        const builder = new ElementGeometryBuilder();
+        const placed = flatMesh.geometries;
+        for (let i = 0; i < placed.size(); i++) {
+          const placement = placed.get(i);
+          const geometry = api.GetGeometry(openModelId, placement.geometryExpressID);
+          try {
+            // These are views into WASM memory: the builder copies them before the geometry is freed below.
+            const vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
+            const indices = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
+            const color: Rgba = [placement.color.x, placement.color.y, placement.color.z, placement.color.w];
+            builder.addPlacedGeometry(vertices, indices, placement.flatTransformation, color);
+          } finally {
+            geometry.delete();
+          }
         }
-      }
-      // Note: we deliberately do not call flatMesh.delete(). The typings declare it, but at runtime (0.0.78)
-      // the object passed to this callback has no such method and calling it throws.
+        // Note: we deliberately do not call flatMesh.delete(). The typings declare it, but at runtime (0.0.78)
+        // the object passed to this callback has no such method and calling it throws.
+        const built = builder.build();
+        if (!built) return; // element without triangles (geometry web-ifc could not build)
+        result.push({
+          elementId: String(flatMesh.expressID),
+          expressId: flatMesh.expressID,
+          ifcType: typeName(api.GetLineType(openModelId, flatMesh.expressID) as number), // typed `any` upstream
+          ...built,
+        });
+      };
+      if (types) api.StreamAllMeshesWithTypes(openModelId, types, onMesh);
+      else api.StreamAllMeshes(openModelId, onMesh);
+      return result;
+    };
 
-      const built = builder.build();
-      if (!built) return; // element without triangles (e.g. an IfcSpace, or geometry web-ifc could not build)
-
-      const typeCode = api.GetLineType(openModelId, flatMesh.expressID) as number; // typed `any` upstream
-      let typeName = typeNameByCode.get(typeCode);
-      if (typeName === undefined) {
-        typeName = api.GetNameFromTypeCode(typeCode);
-        typeNameByCode.set(typeCode, typeName);
-      }
-      countsByType[typeName] = (countsByType[typeName] ?? 0) + 1;
-      triangleCount += built.indices.length / 3;
-      meshes.push({
-        elementId: String(flatMesh.expressID),
-        expressId: flatMesh.expressID,
-        ifcType: typeName,
-        ...built,
-      });
-    });
+    const meshes = streamMeshes(null);
+    const spaceMeshes = streamMeshes([IFCSPACE]);
+    const countsByType: Record<string, number> = {};
+    let triangleCount = 0;
+    for (const mesh of meshes) {
+      countsByType[mesh.ifcType] = (countsByType[mesh.ifcType] ?? 0) + 1;
+      triangleCount += mesh.indices.length / 3;
+    }
     const geometryMs = performance.now() - geometryStart;
 
     if (meshes.length === 0) {
@@ -157,12 +179,26 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
       );
     }
 
+    onProgress?.("extracting");
+    await yieldToBrowser();
+    const extractStart = performance.now();
+    const { building, report } = extractBuildingModel({
+      reader: createWebIfcReader(api, openModelId),
+      fileName,
+      schema,
+      meshes: [...meshes, ...spaceMeshes],
+    });
+    const extractMs = performance.now() - extractStart;
+
     return {
       fileName,
       schema,
       meshes,
+      spaceMeshes,
+      building,
+      report,
       bounds: computeBounds(meshes) as Bounds, // non-null: we returned above if there were no meshes
-      stats: { elementCount: meshes.length, triangleCount, parseMs, geometryMs, countsByType },
+      stats: { elementCount: meshes.length, triangleCount, parseMs, geometryMs, extractMs, countsByType },
     };
   } catch (error) {
     if (error instanceof IfcLoadError) throw error;

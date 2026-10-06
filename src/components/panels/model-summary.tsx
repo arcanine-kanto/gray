@@ -14,7 +14,7 @@ export function ModelSummary({ result }: { result: LoadedIfc }) {
     ["Drawable elements", stats.elementCount.toLocaleString()],
     ["Triangles", stats.triangleCount.toLocaleString()],
     ["Size (W × D × H)", `${metres(size[0])} × ${metres(size[1])} × ${metres(size[2])}`],
-    ["Parse / geometry time", `${ms(stats.parseMs)} / ${ms(stats.geometryMs)}`],
+    ["Parse / geometry / data time", `${ms(stats.parseMs)} / ${ms(stats.geometryMs)} / ${ms(stats.extractMs)}`],
   ];
   const types = Object.entries(stats.countsByType).sort((a, b) => b[1] - a[1]);
 

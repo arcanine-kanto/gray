@@ -30,7 +30,8 @@ const STAGE_LABEL: Record<LoadStage | "reading", { label: string; percent: numbe
   reading: { label: "Reading file…", percent: 10 },
   initialising: { label: "Starting the IFC engine…", percent: 25 },
   parsing: { label: "Parsing the IFC model…", percent: 50 },
-  geometry: { label: "Building 3D geometry…", percent: 80 },
+  geometry: { label: "Building 3D geometry…", percent: 70 },
+  extracting: { label: "Reading building data…", percent: 90 },
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
