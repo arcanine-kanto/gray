@@ -22,3 +22,19 @@ export const isBelow = (measured: number, minimum: number): boolean => measured 
 
 /** A measured value counts as exceeding a maximum only if it is above it by more than rounding noise. */
 export const isAbove = (measured: number, maximum: number): boolean => measured - EPSILON > maximum;
+
+/** "at least" / "at most": how a limit reads in a sentence. */
+export const limitWords = (comparison: "min" | "max"): string => (comparison === "min" ? "at least" : "at most");
+
+/** "IfcStairFlight" -> "Stair flight", "IfcDoor" -> "Door". Falls back to the input when it is not an Ifc name. */
+export function friendlyType(ifcType: string): string {
+  const words = ifcType.replace(/^Ifc/i, "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : ifcType;
+}
+
+/** A clause reference in plain words: a placeholder ("TODO: verify ...") is said to be unchecked instead of shown as raw text. */
+export function describeClause(clauseRef: string): { placeholder: boolean; text: string } {
+  return /^\s*TODO\b/i.test(clauseRef)
+    ? { placeholder: true, text: "Not yet checked against the regulation (placeholder)." }
+    : { placeholder: false, text: clauseRef };
+}

@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatValue, type Severity, type Violation } from "@/lib/rules";
+import { formatValue, limitWords, type Severity, type Violation } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 
 const SEVERITY: Record<Severity, { label: string; Icon: typeof Info; className: string }> = {
-  error: { label: "Error", Icon: OctagonX, className: "text-red-700 dark:text-red-400" },
-  warning: { label: "Warning", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
-  info: { label: "Info", Icon: Info, className: "text-blue-700 dark:text-blue-400" },
+  error: { label: "Must fix", Icon: OctagonX, className: "text-red-700 dark:text-red-400" },
+  warning: { label: "Should fix", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
+  info: { label: "For information", Icon: Info, className: "text-blue-700 dark:text-blue-400" },
 };
 
 /** Severity is an icon AND a word (never colour alone). */
@@ -28,7 +28,7 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 export function SourceBadge({ source }: { source: Violation["valueSource"] }) {
   return source === "ifc" ? (
     <Badge variant="secondary" title="The value is written in the IFC file">
-      IFC
+      From file
     </Badge>
   ) : (
     <Badge variant="outline" title="The IFC file has no value; it was estimated from the 3D geometry">
@@ -43,7 +43,6 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-  const limit = violation.comparison === "min" ? "≥" : "≤";
   return (
     <TableRow ref={rowRef} data-state={selected ? "selected" : undefined}>
       <TableCell className="whitespace-normal">
@@ -61,7 +60,7 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
       <TableCell className="text-right whitespace-normal">
         <span className="block text-sm font-medium tabular-nums">{formatValue(violation.measured, violation.unit)}</span>
         <span className="block text-xs text-muted-foreground tabular-nums">
-          needs {limit} {formatValue(violation.required, violation.unit)}
+          needs {limitWords(violation.comparison)} <span className="whitespace-nowrap">{formatValue(violation.required, violation.unit)}</span>
         </span>
         <SourceBadge source={violation.valueSource} />
       </TableCell>
@@ -96,8 +95,8 @@ function PagedTable({ violations, selectedId, onSelect }: { violations: readonly
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Element / rule</TableHead>
-          <TableHead className="text-right">Measured / required</TableHead>
+          <TableHead>What failed</TableHead>
+          <TableHead className="text-right">Found / needed</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

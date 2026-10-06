@@ -2,8 +2,8 @@ import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ElementInfo } from "@/lib/element-index";
-import { formatValue, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
-import { SeverityLabel, SourceBadge } from "./violations-table";
+import { describeClause, formatValue, friendlyType, limitWords, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
+import { SeverityLabel } from "./violations-table";
 
 interface ElementDetailsProps {
   elementId: string;
@@ -21,7 +21,8 @@ interface ElementDetailsProps {
 
 /** Everything the rules say about one selected element: what was measured, what is required, which clause, and where the number came from. */
 export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, notes, onClear }: ElementDetailsProps) {
-  const title = info?.name ?? `${meshType ?? "Element"} #${elementId}`;
+  const type = info?.ifcType ?? meshType;
+  const title = info?.name ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
   const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
     <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
@@ -29,7 +30,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         <div className="min-w-0">
           <h3 className="text-sm font-semibold break-words">{title}</h3>
           <p className="text-xs text-muted-foreground">
-            {info?.ifcType ?? meshType ?? "Unknown type"}
+            {type ? friendlyType(type) : "Unknown type"}
             {info?.storeyName ? ` · ${info.storeyName}` : ""}
           </p>
         </div>
@@ -51,14 +52,17 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
             <SeverityLabel severity={violation.severity} />
           </div>
           <p className="text-sm tabular-nums">
-            Measured <strong>{formatValue(violation.measured, violation.unit)}</strong>, needs {violation.comparison === "min" ? "at least" : "at most"}{" "}
-            <strong>{formatValue(violation.required, violation.unit)}</strong>
+            Found <strong>{formatValue(violation.measured, violation.unit)}</strong>. Needs {limitWords(violation.comparison)}{" "}
+            <strong>{formatValue(violation.required, violation.unit)}</strong>.
           </p>
-          <p className="text-sm">{violation.message}</p>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <SourceBadge source={violation.valueSource} />
-            <span>Clause: {violation.clauseRef}</span>
+          <p className="text-xs text-muted-foreground">
+            {violation.valueSource === "ifc" ? "Value is written in the IFC file." : "Estimated from the 3D model, because the IFC file has no value."}
           </p>
+          <p className="text-xs text-muted-foreground">Code reference: {describeClause(violation.clauseRef).text}</p>
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">More detail</summary>
+            <p className="pt-1">{violation.message}</p>
+          </details>
         </div>
       ))}
 
