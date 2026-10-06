@@ -47,8 +47,10 @@ cross-origin HTTP headers are required.
 
 1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or click the demo apartment. A progress bar shows the stages and **Cancel** stops loading at once.
 2. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
-3. **Results**: red elements in the 3D view are violations, green passed, grey was not checked. Click a red element or a table row to see the measured value, the required value, the rule, the clause and
-   the source (IFC or estimated from geometry). Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
+3. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
+   Click a pin or a row to see the measured value, the required value, the rule, the code reference and where the number came from. A pin drawn dashed is hidden inside the building:
+   click its row (the view lowers the **Cut height** to reveal it) or drag the **Cut height** slider yourself to slice off the roof and upper floors. **Pass / fail** colours everything green or red instead.
+   Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
 
 The demo is a real two-storey apartment (the buildingSMART Duplex). With the placeholder rules it shows 6 violations: four 762 mm doors and two stair flights.
 

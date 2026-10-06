@@ -15,8 +15,13 @@
  * mesh: all the grey context, all the violations, all the passes. A table maps a triangle of a merged mesh back to its element, so
  * picking still returns the right element. When a status or the selection changes, only the batches whose members changed are rebuilt.
  *
- * Colours (compliance view): violation = red, checked and passing = green, everything else = translucent grey.
- * Violations also get dark edge lines, so they stand out by shape and not by hue alone (red/green colour blindness).
+ * Two VIEW MODES:
+ *   "design"     (default) the model's own colours, so the building looks like the design; ONLY the flaws are red.
+ *   "compliance" violation = red, checked and passing = green, everything else = translucent grey.
+ * Violations also get dark edge lines (and numbered pins), so they stand out by shape and not by hue alone (red/green colour blindness).
+ *
+ * To read a design: soft shadows and a ground plane give depth, thin edge lines on the model's own surfaces show its shape, and a
+ * horizontal CUT (setSectionFraction) slices the building so the inside (rooms, stairs, doors) is visible.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -26,6 +31,14 @@ import { memberOfTriangle, sameMembers } from "./batching";
 const MM_TO_M = 0.001;
 
 export type ViewerStatus = "fail" | "pass";
+export type ViewMode = "design" | "compliance";
+
+/** A numbered marker floating on an element that has a violation. */
+export interface ViewerPin {
+  elementId: string;
+  number: number;
+  label: string;
+}
 
 export interface ViewerCallbacks {
   /** Called when the user clicks the canvas: an element id, or null for empty space. */
@@ -33,6 +46,8 @@ export interface ViewerCallbacks {
   /** The browser took the GPU context away (a driver reset, too many tabs...). Three.js can recover when it is given back. */
   onContextLost?: () => void;
   onContextRestored?: () => void;
+  /** The scene changed the cut height by itself (to reveal an element hidden inside the building). 5..100. */
+  onSectionChange?: (percent: number) => void;
 }
 
 /** True if this browser can create a WebGL context. Browser-only (touches `document`). */
@@ -52,6 +67,14 @@ const SELECTION_OUTLINE = 0x2563eb;
 const FAIL_EDGES = 0x450a0a;
 /** Outlines cost an edge computation and a draw call each, so a model with thousands of violations gets none (they are still red and listed). */
 const MAX_FAIL_OUTLINES = 400;
+/** Thin edge lines on the model's own surfaces cost an edge computation per triangle, so very large models go without them. */
+const MAX_EDGE_TRIANGLES = 120_000;
+const MAX_PINS = 60;
+/** Hidden-pin tests ray-cast against the model; above this many triangles they are skipped (every pin then shows as visible). */
+const MAX_OCCLUSION_TRIANGLES = 80_000;
+/** When revealing an element the cut is placed this far (metres) above its top. */
+const REVEAL_MARGIN_M = 0.4;
+const EDGE_COLOR = 0x1e293b;
 
 /** A click is a click (not the end of an orbit drag) if the pointer barely moved and was quick. */
 const CLICK_MAX_MOVE_PX = 5;
@@ -77,8 +100,19 @@ interface Batch {
   members: number[];
   /** triStarts[k] = first triangle of member k inside the merged mesh; the last entry is the total. For finding an element from a triangle. */
   triStarts: Uint32Array;
-  /** Picking order: 0 = solid checked elements, 1 = checked room volumes, 2 = everything else. */
+  /** Picking order: 0 = solid elements, 1 = room volumes, 2 = everything else. */
   priority: 0 | 1 | 2;
+  /** Thin lines along the sharp edges of the merged surfaces (only for the model's own colours, and only on models small enough). */
+  edges: THREE.LineSegments | null;
+}
+
+interface PinView {
+  pin: ViewerPin;
+  element: HTMLButtonElement;
+  /** Hidden behind other parts of the building from where the camera is now. */
+  occluded: boolean;
+  /** Where the pin sits: top centre of the element, in scene units (metres, Y up). */
+  world: THREE.Vector3;
 }
 
 export class ViewerScene {
@@ -99,6 +133,21 @@ export class ViewerScene {
   // ONE material per kind of outline, shared by every outline (a material per outline made thousands of shader-program lookups).
   private readonly failEdgeMaterial = new THREE.LineBasicMaterial({ color: FAIL_EDGES });
   private readonly selectionMaterial = new THREE.LineBasicMaterial({ color: SELECTION_OUTLINE, depthTest: false });
+  private readonly edgeMaterial = new THREE.LineBasicMaterial({ color: EDGE_COLOR, transparent: true, opacity: 0.4 });
+  // The cut: everything above this horizontal plane is clipped (one plane shared by every material). Starts far above the model = no cut.
+  private readonly sectionPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  private readonly sectionPlanes = [this.sectionPlane];
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  private groundObjects: THREE.Object3D[] = [];
+  private pinLayer: HTMLDivElement | null = null;
+  private pinViews: PinView[] = [];
+  private viewMode: ViewMode = "design";
+  private edgesEnabled = false;
+  private occlusionEnabled = false;
+  private occlusionTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly occlusionRaycaster = new THREE.Raycaster();
+  private sectionFraction = 1;
+  private modelHeightRange: [number, number] = [0, 0]; // world Y of the model's lowest and highest point (metres)
 
   private statuses: ReadonlyMap<string, ViewerStatus> | null = null;
   private selectedIndex = -1;
@@ -114,6 +163,9 @@ export class ViewerScene {
     // alpha: true -> transparent canvas, so the page's own (light/dark) background shows through.
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.localClippingEnabled = true; // the cut uses per-material planes, so that shadows are cut too
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.setAttribute("role", "img");
     this.renderer.domElement.setAttribute("aria-label", "3D view of the building model. Drag to orbit, scroll to zoom, right-drag to pan, click an element to select it.");
@@ -124,14 +176,20 @@ export class ViewerScene {
     this.modelGroup.scale.setScalar(MM_TO_M);
     this.scene.add(this.modelGroup);
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(30, 60, 40);
-    this.scene.add(sun);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1));
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03; // pushes the shadow lookup off the surface: no striped self-shadowing on flat faces
+    this.sun.position.set(30, 60, 40);
+    this.scene.add(this.sun, this.sun.target);
+    this.edgeMaterial.clippingPlanes = this.sectionPlanes;
+    this.failEdgeMaterial.clippingPlanes = this.sectionPlanes;
+    this.selectionMaterial.clippingPlanes = this.sectionPlanes;
 
-    const solid = (color: number) => new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide });
+    const solid = (color: number) => this.clipped(new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide }));
     const glass = (color: number, opacity: number) =>
-      new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false });
+      this.clipped(new THREE.MeshStandardMaterial({ color, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false }));
     this.statusMaterials = {
       fail: solid(RED),
       pass: solid(GREEN),
@@ -168,8 +226,60 @@ export class ViewerScene {
     };
     for (const mesh of meshes) add(mesh, false);
     for (const mesh of spaceMeshes) add(mesh, true);
+    let triangles = 0;
+    for (const mesh of meshes) triangles += mesh.indices.length / 3;
+    this.edgesEnabled = triangles <= MAX_EDGE_TRIANGLES;
+    this.occlusionEnabled = triangles <= MAX_OCCLUSION_TRIANGLES;
+    this.prepareStage();
+    this.setSectionFraction(1);
     this.refreshAppearance();
     this.fitToModel();
+  }
+
+  setViewMode(mode: ViewMode): void {
+    if (mode === this.viewMode) return;
+    this.viewMode = mode;
+    this.refreshAppearance();
+  }
+
+  /**
+   * Cut the building horizontally. 1 = whole building; 0.5 = everything above half of the model's height is removed (roofs, upper floors),
+   * so the rooms, stairs and doors inside can be seen. Shadows are cut too, so a removed roof does not still darken the rooms.
+   */
+  setSectionFraction(fraction: number): void {
+    this.sectionFraction = Math.min(1, Math.max(0, fraction));
+    const [low, high] = this.modelHeightRange;
+    this.sectionPlane.constant = this.sectionFraction >= 0.999 ? 1e6 : low + (high - low) * this.sectionFraction;
+    this.requestRender();
+  }
+
+  /** Numbered markers on the violating elements (HTML buttons over the canvas, so they are keyboard-reachable and readable by screen readers). */
+  setPins(pins: readonly ViewerPin[]): void {
+    this.clearPins();
+    const layer = document.createElement("div");
+    layer.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+    this.container.appendChild(layer);
+    this.pinLayer = layer;
+    this.modelGroup.updateMatrixWorld(true);
+    for (const pin of pins.slice(0, MAX_PINS)) {
+      const index = this.indexById.get(pin.elementId);
+      if (index === undefined) continue;
+      const { bounds } = this.entries[index];
+      const world = new THREE.Vector3((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, bounds.max.z).applyMatrix4(this.modelGroup.matrixWorld);
+      const element = document.createElement("button");
+      element.type = "button";
+      element.textContent = String(pin.number);
+      element.title = pin.label;
+      element.setAttribute("aria-label", `Violation ${pin.label}. Select this element.`);
+      element.dataset.pin = pin.elementId;
+      element.style.cssText =
+        "position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;min-width:22px;height:22px;padding:0 5px;border-radius:11px;" +
+        "background:#dc2626;color:#fff;font:600 12px/22px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)";
+      element.addEventListener("click", () => this.callbacks.onPick?.(pin.elementId));
+      layer.appendChild(element);
+      this.pinViews.push({ pin, element, occluded: false, world });
+    }
+    this.updatePins();
   }
 
   /**
@@ -190,18 +300,60 @@ export class ViewerScene {
   focusSelected(): void {
     const entry = this.entries[this.selectedIndex];
     if (!entry) return;
+    const revealed = this.revealSelected(); // may lower the cut; then show more of the surroundings so the element is seen in its context
     const sphere = this.worldSphere(entry.bounds);
     const radius = Math.max(sphere.radius, 0.05);
     const direction = this.camera.position.clone().sub(this.controls.target);
     if (direction.lengthSq() === 0) direction.set(1, 0.75, 1);
     direction.normalize();
-    const distance = (radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))) * 2.2; // leave room to see the surroundings
+    const distance = (radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))) * (revealed ? 4 : 2.2); // leave room to see the surroundings
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = Math.min(this.camera.near, radius / 50);
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(sphere.center);
     this.controls.update(); // fires "change" -> render
     this.requestRender();
+  }
+
+  /**
+   * If the selected element is hidden (cut away, or inside the building behind a roof or upper floor), lower the cut to just above it so it
+   * can be seen. The scene tells the UI, so the slider follows.
+   */
+  private revealSelected(): boolean {
+    const entry = this.entries[this.selectedIndex];
+    if (!entry) return false;
+    this.modelGroup.updateMatrixWorld(true);
+    const box = entry.bounds.clone().applyMatrix4(this.modelGroup.matrixWorld);
+    const above = box.max.y > this.sectionPlane.constant;
+    const hidden = above || (this.occlusionEnabled && this.isOccluded(box.getCenter(new THREE.Vector3()), entry.id));
+    if (!hidden) return false;
+    const [low, high] = this.modelHeightRange;
+    if (high <= low) return false;
+    const fraction = Math.min(1, Math.max(0.05, (box.max.y + REVEAL_MARGIN_M - low) / (high - low)));
+    this.setSectionFraction(fraction);
+    this.callbacks.onSectionChange?.(Math.round(this.sectionFraction * 100));
+    return true;
+  }
+
+  /** Is something solid between the camera and this point? `ownId`'s own surfaces do not count. */
+  private isOccluded(point: THREE.Vector3, ownId: string): boolean {
+    const origin = this.camera.position;
+    const distance = origin.distanceTo(point);
+    if (distance < 1e-6) return false;
+    this.occlusionRaycaster.set(origin, point.clone().sub(origin).normalize());
+    this.occlusionRaycaster.far = distance;
+    const solid = [...this.batches.values()].filter((batch) => batch.priority === 0);
+    const hits = this.occlusionRaycaster.intersectObjects(
+      solid.map((batch) => batch.mesh),
+      false,
+    );
+    for (const hit of hits) {
+      if (hit.faceIndex === undefined || hit.faceIndex === null || hit.point.y > this.sectionPlane.constant + 1e-6) continue; // cut away: not in the way
+      const batch = solid.find((candidate) => candidate.mesh === hit.object)!;
+      const id = this.entries[batch.members[memberOfTriangle(batch.triStarts, hit.faceIndex)]].id;
+      if (id !== ownId && hit.distance < distance - 0.25) return true; // 0.25 m: a door recessed in its wall is not 'behind' the wall
+    }
+    return false;
   }
 
   /** Move the camera so the whole model is in view, looking at its centre. */
@@ -245,6 +397,9 @@ export class ViewerScene {
     for (const material of Object.values(this.statusMaterials)) material.dispose();
     this.failEdgeMaterial.dispose();
     this.selectionMaterial.dispose();
+    this.edgeMaterial.dispose();
+    this.clearPins();
+    if (this.occlusionTimer !== null) clearTimeout(this.occlusionTimer);
     this.renderer.dispose();
     this.renderer.forceContextLoss(); // browsers cap live WebGL contexts, so release it explicitly
     canvas.remove();
@@ -253,7 +408,14 @@ export class ViewerScene {
   // ---- appearance ---------------------------------------------------------------------------------------------
 
   private glowing(color: number): THREE.MeshStandardMaterial {
-    return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, flatShading: true, side: THREE.DoubleSide });
+    return this.clipped(new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, flatShading: true, side: THREE.DoubleSide }));
+  }
+
+  /** Every surface material takes part in the cut (including its shadow). */
+  private clipped<T extends THREE.Material>(material: T): T {
+    material.clippingPlanes = this.sectionPlanes;
+    material.clipShadows = true;
+    return material;
   }
 
   /** The batch an element belongs to, or null if it is not drawn (a room volume nothing evaluated). */
@@ -266,9 +428,16 @@ export class ViewerScene {
     }
     const status = this.statuses.get(entry.id);
     if (status === undefined) {
-      // Not evaluated by any rule: a room volume is hidden (unless selected); other elements stay as faint context.
-      if (selected) return "selectedContext";
-      return entry.isSpace ? null : "context";
+      // Not evaluated by any rule: a room volume is hidden (unless selected). Other elements: their own colours in the design view, faint context otherwise.
+      if (entry.isSpace) return selected ? "selectedContext" : null;
+      if (this.viewMode === "design") return `ifc:${entry.mesh.color.join(",")}`;
+      return selected ? "selectedContext" : "context";
+    }
+    if (this.viewMode === "design") {
+      // The design as modelled; only flaws are coloured. A passing element keeps its own colour (a selection shows as an outline).
+      if (entry.isSpace) return status === "fail" ? "spaceFail" : selected ? "spacePass" : null;
+      if (status === "fail") return selected ? "selectedFail" : "fail";
+      return `ifc:${entry.mesh.color.join(",")}`;
     }
     if (entry.isSpace) return status === "fail" ? "spaceFail" : "spacePass"; // selection shows as an outline
     if (selected) return status === "fail" ? "selectedFail" : "selectedPass";
@@ -276,7 +445,7 @@ export class ViewerScene {
   }
 
   private priorityOf(key: BatchKey): 0 | 1 | 2 {
-    if (key === "fail" || key === "pass" || key === "selectedFail" || key === "selectedPass") return 0;
+    if (key === "fail" || key === "pass" || key === "selectedFail" || key === "selectedPass" || key.startsWith("ifc:")) return 0;
     if (key === "spaceFail" || key === "spacePass") return 1;
     return 2;
   }
@@ -336,13 +505,26 @@ export class ViewerScene {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    const mesh = new THREE.Mesh(geometry, this.materialFor(key));
+    const material = this.materialFor(key);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.renderOrder = key === "context" || key.startsWith("ifc:") ? 0 : 1; // coloured elements draw after the translucent context
+    mesh.castShadow = !material.transparent; // glass and room volumes let the light through
+    mesh.receiveShadow = !material.transparent;
     this.modelGroup.add(mesh);
-    this.batches.set(key, { key, mesh, members, triStarts, priority: this.priorityOf(key) });
+    let edges: THREE.LineSegments | null = null;
+    if (key.startsWith("ifc:") && this.edgesEnabled) {
+      edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 35), this.edgeMaterial); // only real corners, not triangle diagonals
+      edges.renderOrder = 1;
+      this.modelGroup.add(edges);
+    }
+    this.batches.set(key, { key, mesh, members, triStarts, priority: this.priorityOf(key), edges });
   }
 
   private removeBatch(key: BatchKey, batch: Batch): void {
+    if (batch.edges) {
+      batch.edges.removeFromParent();
+      batch.edges.geometry.dispose(); // the shared line material is disposed once, in dispose()
+    }
     batch.mesh.geometry.dispose();
     this.modelGroup.remove(batch.mesh);
     this.batches.delete(key);
@@ -389,14 +571,18 @@ export class ViewerScene {
     let material = this.ifcMaterials.get(key);
     if (!material) {
       const [r, g, b, a] = color;
-      material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(r, g, b),
-        flatShading: true, // normals derived per face: crisp building edges, and we need not store normals
-        side: THREE.DoubleSide, // real-world IFC files often have inconsistent triangle winding
-        transparent: a < 1,
-        opacity: a,
-        depthWrite: a >= 1,
-      });
+      material = this.clipped(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(r, g, b),
+          flatShading: true, // normals derived per face: crisp building edges, and we need not store normals
+          side: THREE.DoubleSide, // real-world IFC files often have inconsistent triangle winding
+          transparent: a < 1,
+          opacity: a,
+          depthWrite: a >= 1,
+          roughness: 0.85,
+          metalness: 0,
+        }),
+      );
       this.ifcMaterials.set(key, material);
     }
     return material;
@@ -405,6 +591,8 @@ export class ViewerScene {
   /** Free every GPU geometry and per-model material of the current model. */
   private clearModel(): void {
     this.clearOverlays();
+    this.clearPins();
+    this.clearStage();
     for (const [key, batch] of [...this.batches]) this.removeBatch(key, batch);
     for (const material of this.ifcMaterials.values()) material.dispose();
     this.ifcMaterials.clear();
@@ -419,6 +607,88 @@ export class ViewerScene {
   private worldSphere(box: THREE.Box3): THREE.Sphere {
     this.modelGroup.updateMatrixWorld(true);
     return box.clone().applyMatrix4(this.modelGroup.matrixWorld).getBoundingSphere(new THREE.Sphere());
+  }
+
+  // ---- stage: ground, shadows, pins ---------------------------------------------------------------------------
+
+  /** World-space box (metres, Y up) of the drawable model. */
+  private worldBox(): THREE.Box3 {
+    const box = new THREE.Box3();
+    for (const entry of this.entries) if (!entry.isSpace) box.union(entry.bounds);
+    if (box.isEmpty()) for (const entry of this.entries) box.union(entry.bounds);
+    this.modelGroup.updateMatrixWorld(true);
+    return box.isEmpty() ? box : box.applyMatrix4(this.modelGroup.matrixWorld);
+  }
+
+  /** Ground shadow + faint grid under the model, and the sun's shadow frustum sized to the model. */
+  private prepareStage(): void {
+    this.clearStage();
+    const box = this.worldBox();
+    if (box.isEmpty()) return;
+    this.modelHeightRange = [box.min.y, box.max.y];
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const radius = Math.max(sphere.radius, 0.5);
+
+    const direction = new THREE.Vector3(0.5, 1, 0.6).normalize();
+    this.sun.position.copy(sphere.center).addScaledVector(direction, radius * 3);
+    this.sun.target.position.copy(sphere.center);
+    const camera = this.sun.shadow.camera;
+    camera.left = camera.bottom = -radius * 1.1;
+    camera.right = camera.top = radius * 1.1;
+    camera.near = 0.1;
+    camera.far = radius * 8;
+    camera.updateProjectionMatrix();
+
+    const size = Math.ceil(radius * 6);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: 0.25 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(sphere.center.x, box.min.y - 0.01, sphere.center.z);
+    ground.receiveShadow = true;
+    const cell = size > 100 ? size / 100 : 1;
+    const grid = new THREE.GridHelper(size, Math.round(size / cell), 0x94a3b8, 0x94a3b8);
+    (grid.material as THREE.Material).transparent = true;
+    (grid.material as THREE.Material).opacity = 0.25;
+    grid.position.set(sphere.center.x, box.min.y - 0.02, sphere.center.z);
+    this.scene.add(ground, grid);
+    this.groundObjects = [ground, grid];
+  }
+
+  private clearStage(): void {
+    for (const object of this.groundObjects) {
+      object.removeFromParent();
+      const mesh = object as THREE.Mesh;
+      mesh.geometry?.dispose();
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material?.dispose());
+    }
+    this.groundObjects = [];
+  }
+
+  private clearPins(): void {
+    this.pinLayer?.remove();
+    this.pinLayer = null;
+    this.pinViews = [];
+  }
+
+  /** Move every pin to where its element is on screen. Called after each draw. */
+  private updatePins(): void {
+    if (this.pinViews.length === 0) return;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    const selectedId = this.entries[this.selectedIndex]?.id;
+    const cutY = this.sectionPlane.constant;
+    for (const { pin, element, world, occluded } of this.pinViews) {
+      const point = world.clone().project(this.camera);
+      const visible = point.z < 1 && Math.abs(point.x) <= 1.05 && Math.abs(point.y) <= 1.05 && world.y <= cutY;
+      element.style.display = visible ? "" : "none";
+      if (!visible) continue;
+      element.style.transform = `translate(${((point.x * 0.5 + 0.5) * width).toFixed(1)}px, ${((-point.y * 0.5 + 0.5) * height).toFixed(1)}px) translate(-50%, -100%)`;
+      const selected = pin.elementId === selectedId;
+      element.style.borderColor = selected ? "#2563eb" : "#fff";
+      element.style.zIndex = selected ? "2" : "1";
+      element.style.opacity = occluded ? "0.55" : "1";
+      element.style.borderStyle = occluded ? "dashed" : "solid";
+      element.title = occluded ? `${pin.label} (inside the building: lower the Cut height to see it)` : pin.label;
+      element.setAttribute("aria-pressed", String(selected));
+    }
   }
 
   // ---- picking ------------------------------------------------------------------------------------------------
@@ -452,10 +722,12 @@ export class ViewerScene {
     const all = [...this.batches.values()];
     for (const priority of [0, 1, 2] as const) {
       const candidates = all.filter((batch) => batch.priority === priority);
-      const hit = this.raycaster.intersectObjects(
-        candidates.map((batch) => batch.mesh),
-        false,
-      )[0];
+      const hit = this.raycaster
+        .intersectObjects(
+          candidates.map((batch) => batch.mesh),
+          false,
+        )
+        .find((candidate) => candidate.point.y <= this.sectionPlane.constant + 1e-6); // a part cut away cannot be clicked
       if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) continue;
       const batch = candidates.find((candidate) => candidate.mesh === hit.object)!;
       return this.entries[batch.members[memberOfTriangle(batch.triStarts, hit.faceIndex)]].id;
@@ -493,7 +765,29 @@ export class ViewerScene {
   private readonly render = (): void => {
     if (this.disposed) return;
     this.renderer.render(this.scene, this.camera);
+    this.updatePins();
+    this.scheduleOcclusion();
   };
+
+  /** Hidden-pin test, run once the camera has been still for a moment (it ray-casts, so not on every frame of an orbit). */
+  private scheduleOcclusion(): void {
+    if (!this.occlusionEnabled || this.pinViews.length === 0) return;
+    if (this.occlusionTimer !== null) clearTimeout(this.occlusionTimer);
+    this.occlusionTimer = setTimeout(() => {
+      this.occlusionTimer = null;
+      if (this.disposed) return;
+      this.modelGroup.updateMatrixWorld(true);
+      let changed = false;
+      for (const view of this.pinViews) {
+        const occluded = view.world.y <= this.sectionPlane.constant && this.isOccluded(view.world, view.pin.elementId);
+        if (occluded !== view.occluded) {
+          view.occluded = occluded;
+          changed = true;
+        }
+      }
+      if (changed) this.updatePins();
+    }, 150);
+  }
 
   /**
    * Ask for a redraw. Many requests in the same moment (a new model, then its colours, then the selection) become ONE draw on the next

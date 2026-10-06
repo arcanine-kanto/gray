@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { indexElements } from "@/lib/element-index";
 import type { LoadedIfc } from "@/lib/ifc/load-ifc";
 import { indexReport, type ComplianceReport, type RuleDefinition } from "@/lib/rules";
+import { pinNumbers, violationPins } from "@/lib/violation-pins";
 import { ElementDetails } from "./element-details";
 import { ExportButtons } from "./export-buttons";
 import { ExtractionSummary } from "./extraction-summary";
@@ -27,6 +28,7 @@ interface ResultsPanelProps {
 export function ResultsPanel({ result, report, rules, selectedId, onSelect }: ResultsPanelProps) {
   const elementInfo = useMemo(() => (result ? indexElements(result.building) : new Map()), [result]);
   const index = useMemo(() => (report ? indexReport(report) : null), [report]);
+  const numbers = useMemo(() => pinNumbers(violationPins(report?.violations ?? [])), [report]);
   const meshTypes = useMemo(() => new Map([...(result?.meshes ?? []), ...(result?.spaceMeshes ?? [])].map((m) => [m.elementId, m.ifcType])), [result]);
 
   if (!result || !report || !index) {
@@ -72,7 +74,7 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
               missing. See the lists below and the &ldquo;Building data&rdquo; tab. This is not the same as &ldquo;no violations&rdquo;.
             </p>
           ) : (
-            <ViolationsTable violations={report.violations} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+            <ViolationsTable violations={report.violations} numbers={numbers} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
           )}
           <SkippedList index={index} info={elementInfo} onSelect={(id) => onSelect(id, { focus: true })} />
         </TabsContent>

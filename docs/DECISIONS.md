@@ -46,14 +46,19 @@ Cancel terminates the worker, so it stops at once. Cost: parse has no sub-progre
 
 **13. Room volumes are used for the area/height fallback, but never drawn solid.** web-ifc skips `IfcSpace` by default, so spaces are streamed explicitly and kept out of the drawable list (drawn solid they would hide the building).
 
+**14. The 3D view shows the design first and the flaws on top of it.** Colouring every element green or red hides what the building actually is (the Duplex became a green block). So the default "Design" view keeps the model's own colours and paints only the flaws red; "Pass / fail" is one click away.
+To make flaws easy to find: a numbered pin on each flawed element (a real button, so it works with a keyboard and screen readers) whose number matches the table row; pins hidden inside the building are drawn dashed.
+To understand the design: soft shadows and a ground grid for depth, thin edge lines along the model's own surfaces (skipped above 120,000 triangles, where they would cost too much), and a **Cut height** slider that slices off everything above a level so rooms, stairs and doors are visible.
+The cut is a clipping plane shared by every material, so shadows are cut too; a part that is cut away cannot be clicked. Clicking a hidden flaw in the table lowers the cut just above it. Cost, measured: load times unchanged within noise (16 MB file 4.0 s to 4.1 s, 43 MB file 10.0 s to 11.0 s), and page memory on the 16 MB file rose from 40 to 65 MB.
+
 ## Export
 
-**14. Export code is pure and tested; only the download helper touches the browser.** CSV has one row per violation plus one per element that could not be checked, so a reader sees what was *not* verified.
+**15. Export code is pure and tested; only the download helper touches the browser.** CSV has one row per violation plus one per element that could not be checked, so a reader sees what was *not* verified.
 Element names come from an untrusted file, so text cells that start with `= + - @` are prefixed with an apostrophe (formula injection); the output is RFC 4180 with a UTF-8 BOM. JSON stores the rules as they were when the check ran, because a violation list means nothing without its thresholds.
 
 ## Process
 
-**15. Tests are written so they can fail.** Real web-ifc on sample files, mock readers, reference-implementation comparisons, and mutation checks (deliberately breaking code to see the tests fail). Mutation checks exposed real gaps: a missing height-overlap test in window matching, `NaN mm` in exported display columns, and an untested line-break quoting rule.
+**16. Tests are written so they can fail.** Real web-ifc on sample files, mock readers, reference-implementation comparisons, and mutation checks (deliberately breaking code to see the tests fail). Mutation checks exposed real gaps: a missing height-overlap test in window matching, `NaN mm` in exported display columns, and an untested line-break quoting rule.
 Browser behaviour was verified on the production build in headless Chromium, not only in dev mode.
 
-**16. Dependencies kept minimal:** Next.js, React, three.js, web-ifc, shadcn/ui (Radix), Tailwind, Vitest. No state library, no CSV library, no 3D wrapper.
+**17. Dependencies kept minimal:** Next.js, React, three.js, web-ifc, shadcn/ui (Radix), Tailwind, Vitest. No state library, no CSV library, no 3D wrapper.

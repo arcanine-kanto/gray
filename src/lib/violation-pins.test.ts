@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { pinNumbers, violationPins } from "./violation-pins";
+
+const v = (elementId: string, elementName: string, ruleName: string) => ({ elementId, elementName, ruleName });
+
+describe("violationPins", () => {
+  it("numbers elements by first appearance, in list order", () => {
+    const pins = violationPins([v("b", "Door B", "Door width"), v("a", "Room A", "Room area"), v("c", "Stair", "Riser")]);
+    expect(pins.map((p) => [p.elementId, p.number])).toEqual([["b", 1], ["a", 2], ["c", 3]]);
+  });
+  it("gives an element with two violations ONE number and names both rules", () => {
+    const pins = violationPins([v("a", "Room A", "Room area"), v("b", "Door", "Door width"), v("a", "Room A", "Window ratio")]);
+    expect(pins).toHaveLength(2);
+    expect(pins[0]).toEqual({ elementId: "a", number: 1, label: "1. Room A: Room area, Window ratio" });
+    expect(pins[1].number).toBe(2);
+  });
+  it("does not repeat a rule name for the same element", () => {
+    expect(violationPins([v("a", "X", "R"), v("a", "X", "R")])[0].label).toBe("1. X: R");
+  });
+  it("is empty for no violations and maps ids to numbers", () => {
+    expect(violationPins([])).toEqual([]);
+    expect(pinNumbers(violationPins([v("a", "A", "R"), v("b", "B", "R")]))).toEqual(new Map([["a", 1], ["b", 2]]));
+  });
+});

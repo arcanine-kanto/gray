@@ -16,6 +16,7 @@ import { isAbortError } from "@/lib/ifc/load-in-worker";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
 import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
 import type { ViewerStatus } from "@/components/viewer/viewer-scene";
+import { violationPins } from "@/lib/violation-pins";
 
 // The viewer is client-only: three.js and WebGL need `window`, which does not exist during server rendering.
 const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
@@ -152,6 +153,9 @@ export function AppShell() {
     return map;
   }, [load]);
 
+  // Numbered markers for the violating elements: the same numbers appear on the pins in 3D and in the results table.
+  const pins = useMemo(() => (load.status === "ready" ? violationPins(load.report.violations) : []), [load]);
+
   const loading = load.status === "loading";
 
   return (
@@ -199,6 +203,7 @@ export function AppShell() {
               meshes={load.result.meshes}
               spaceMeshes={load.result.spaceMeshes}
               statuses={statuses}
+              pins={pins}
               selectedId={selectedId}
               onSelect={select}
               focusNonce={focusNonce}
