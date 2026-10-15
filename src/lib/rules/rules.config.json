@@ -318,6 +318,88 @@
         }
       ],
       "evaluatorId": "window-floor-area-ratio"
+    },
+    {
+      "id": "building-height-max",
+      "name": "Building height",
+      "description": "The building must not be taller than the maximum height, or than a stricter limit entered under Project details (e.g. from an airport height NOC).",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "maxHeightMm": 15000,
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        {
+          "key": "maxHeightMm",
+          "label": "Maximum building height",
+          "kind": "mm",
+          "min": 0,
+          "max": 500000,
+          "step": 100,
+          "help": "PLACEHOLDER value: verify against the regulation. The real limit depends on road width, plot and location."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Estimate the height from the 3D model when none is entered",
+          "kind": "boolean",
+          "help": "The estimate includes parapets and roof structures, so it can overstate the height."
+        }
+      ],
+      "evaluatorId": "building-height-max"
+    },
+    {
+      "id": "fsi-max",
+      "name": "FSI (floor space index)",
+      "description": "Built-up area divided by plot area must not exceed the permissible FSI entered under Project details.",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "includeBasements": false
+      },
+      "paramMeta": [
+        {
+          "key": "includeBasements",
+          "label": "Count basement storeys in built-up area",
+          "kind": "boolean",
+          "help": "Off by default: basements used for parking or services are often excluded. Verify for your case."
+        }
+      ],
+      "evaluatorId": "fsi-max"
+    },
+    {
+      "id": "ground-coverage-max",
+      "name": "Ground coverage",
+      "description": "The ground storey's floor area divided by the plot area must not exceed the maximum share.",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "maxCoverageRatio": 0.5
+      },
+      "paramMeta": [
+        {
+          "key": "maxCoverageRatio",
+          "label": "Maximum ground coverage",
+          "kind": "ratio",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "help": "PLACEHOLDER value (50%): verify whether UDCPR sets a percentage for this case at all."
+        }
+      ],
+      "evaluatorId": "ground-coverage-max"
     }
   ]
 }

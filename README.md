@@ -5,11 +5,12 @@ A browser-based tool that checks an **IFC building model** against a configurabl
 life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
 (measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
 
-> **Status: v1 complete (Phase 8 of 8).** Load an IFC file (or try the built-in demo apartment) and the app checks five rules held as JSON data: door width,
-> habitable-room area, ceiling height, stair riser and tread, and window-to-floor ratio. Violations are red in the 3D viewer, each one explained (measured vs required, rule,
-> clause, where the number came from). Rules can be switched on or off and their thresholds edited live, and results export as CSV or JSON.
+> **Status: v1 complete (Phase 8 of 8), plus Phase 9 (plot rules for PMC / PCMC).** Load an IFC file (or try the built-in demo apartment) and the app checks eight rules held as JSON data:
+> door width, habitable-room area, ceiling height, stair riser and tread, window-to-floor ratio, and, for the whole building, height, FSI and ground coverage.
+> Violations are red in the 3D viewer, each one explained (measured vs required, rule, clause, where the number came from). Rules can be switched on or off and their
+> thresholds edited live, and results export as CSV or JSON.
 > Documentation: [`docs/RULES.md`](docs/RULES.md) (what each rule does), [`docs/DECISIONS.md`](docs/DECISIONS.md) (why it is built this way),
-> [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md) (placeholders to verify), [`docs/PLAN.md`](docs/PLAN.md) and the phase reports ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md), [4](docs/PHASE-4-REPORT.md), [5](docs/PHASE-5-REPORT.md), [6](docs/PHASE-6-REPORT.md), [7](docs/PHASE-7-REPORT.md)).
+> [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md) (placeholders to verify), [`docs/PLAN.md`](docs/PLAN.md) and the phase reports ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md), [4](docs/PHASE-4-REPORT.md), [5](docs/PHASE-5-REPORT.md), [6](docs/PHASE-6-REPORT.md), [7](docs/PHASE-7-REPORT.md), [9](docs/PHASE-9-REPORT.md); Phase 9 plan: [`docs/PHASE-9-PLAN.md`](docs/PHASE-9-PLAN.md)).
 
 > **Rule values are placeholders.** Thresholds and clause references in this project are *not*
 > verified against the regulation text. Each is tracked in [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md)
@@ -46,13 +47,16 @@ cross-origin HTTP headers are required.
 ## Using it
 
 1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or click the demo apartment. A progress bar shows the stages and **Cancel** stops loading at once.
-2. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
-3. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
+2. **Project details**: plot area, permissible FSI, and optionally an extra height limit (e.g. an airport NOC) and the building height. All optional: the plot rules say which field they need. Not remembered between visits.
+3. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
+4. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
    Elements are described by what they are and where ("Door 762 × 2032 mm · Level 1 · near A101 Foyer"), not by the long exporter names, which stay as fine print. Click a pin or a row to see the measured value, the required value, the rule, the code reference and where the number came from. A pin drawn dashed is hidden inside the building:
    click its row (the view lowers the **Cut height** to reveal it) or drag the **Cut height** slider yourself to slice off the roof and upper floors. **Pass / fail** colours everything green or red instead.
-   Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
+   Plot-rule results (height, FSI, coverage) are about the **Whole building**: listed first, with no pin. *Building data* shows the building figures they use (height, floor area per storey, achieved FSI).
+   Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results (the JSON includes the Project details).
 
-The demo is a real two-storey apartment (the buildingSMART Duplex). With the placeholder rules it shows 6 violations: four 762 mm doors and two stair flights.
+The demo is a real two-storey apartment (the buildingSMART Duplex). With the placeholder rules it shows 6 violations: four 762 mm doors and two stair flights. Its estimated height (6.6 m) passes the placeholder limit;
+FSI and coverage need Project details: with a plot area of 250 m² and a permissible FSI of 1.1, about 299 m² built up gives FSI 1.20 and the 181 m² ground floor covers 72%, so both are flagged.
 
 ## Deploy to Vercel
 
@@ -68,7 +72,8 @@ What has been verified without Vercel: a clean clone with `pnpm install --frozen
 ## Limitations
 
 - **Placeholder rule values** (see above): the results demonstrate the method, not legal compliance.
-- **Five rules only.** Corridor width, exit travel distance and natural-language rule creation are stretch items and are not built.
+- **Eight rules only.** Setbacks (needs a plot boundary), parking, NOC checklists, corridor width, exit travel distance and natural-language rule creation are not built.
+- **Plot figures are estimates.** Height includes parapets; floor area is gross (walls, shafts, balconies) with no UDCPR exclusions. Both err towards flagging, and messages say so.
 - **Data-dependent.** A rule can only check what the IFC contains. Missing values are reported as "could not check", and estimates from geometry are labelled as such (they can overstate door widths, stair risers and window areas).
 - **Performance:** the page stays responsive on large files, but a 43 MB model still needs about 10 s to load; the parse step shows no sub-progress. Measured only on synthetic large files and software rendering ([`docs/PHASE-7-REPORT.md`](docs/PHASE-7-REPORT.md)).
 - Room classification (habitable or not) is by room name, using editable keyword lists.

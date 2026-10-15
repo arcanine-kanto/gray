@@ -3,6 +3,7 @@
 import { Building2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { ProjectPanel } from "@/components/panels/project-panel";
 import { ResultsPanel } from "@/components/panels/results-panel";
 import { RulesPanel, type RuleStatus } from "@/components/panels/rules-panel";
 import { SamplesPanel } from "@/components/panels/samples-panel";
@@ -12,12 +13,14 @@ import { ErrorState, LoadingState } from "@/components/panels/viewer-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { EMPTY_PROJECT, type ProjectInfo } from "@/lib/domain/project";
 import { isAbortError } from "@/lib/ifc/load-in-worker";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
-import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
+import { buildingSubject, defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
 import type { ViewerStatus } from "@/components/viewer/viewer-scene";
 import { indexElements } from "@/lib/element-index";
-import { violationPins } from "@/lib/violation-pins";
+import { orderForTable, violationPins } from "@/lib/violation-pins";
+import { prefillFromSite } from "@/lib/project-fields";
 
 // The viewer is client-only: three.js and WebGL need `window`, which does not exist during server rendering.
 const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
@@ -47,9 +50,9 @@ function stageProgress(stage: LoadStage | "reading", fraction?: number): { label
   }
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3">
+    <section id={id} className="scroll-mt-4 space-y-3">
       <h2 className="text-sm font-semibold">{title}</h2>
       {children}
     </section>
@@ -68,6 +71,11 @@ export function AppShell() {
   // Async loading finishes later than the click that started it, so it reads the CURRENT rules from here, not from a stale closure.
   const rulesRef = useRef(rules);
   const [resetNonce, setResetNonce] = useState(0);
+  // Plot facts typed under "Project details" (not remembered between visits: they belong to one project). Ref for the same reason as rulesRef.
+  const [project, setProject] = useState<ProjectInfo>(EMPTY_PROJECT);
+  const projectRef = useRef(project);
+  const [prefilled, setPrefilled] = useState<string[]>([]);
+  const [projectNonce, setProjectNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
@@ -75,9 +83,19 @@ export function AppShell() {
   // The load in flight, so a new load, Clear, or Cancel can stop it for real (this terminates the worker and frees its memory).
   const abortRef = useRef<AbortController | null>(null);
 
-  /** Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine. */
+  /**
+   * Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine.
+   * Empty Project details fields are first filled from the plot values the file declares (Pset_SiteCommon), if any.
+   */
   function check(result: LoadedIfc): LoadState {
-    return { status: "ready", result, report: runRules(result.building, rulesRef.current, new Date().toISOString()) };
+    const { project: next, filled } = prefillFromSite(projectRef.current, result.building.site);
+    if (filled.length > 0) {
+      projectRef.current = next;
+      setProject(next);
+      setProjectNonce((n) => n + 1); // the fields show the prefilled values
+    }
+    setPrefilled(filled);
+    return { status: "ready", result, report: runRules(result.building, rulesRef.current, new Date().toISOString(), projectRef.current) };
   }
 
   /** The user changed a rule: remember it and re-run the rules on the model that is already loaded (cheap: milliseconds). */
@@ -85,7 +103,16 @@ export function AppShell() {
     rulesRef.current = next;
     setRules(next);
     const generatedAt = new Date().toISOString();
-    setLoad((current) => (current.status === "ready" ? { ...current, report: runRules(current.result.building, next, generatedAt) } : current));
+    setLoad((current) => (current.status === "ready" ? { ...current, report: runRules(current.result.building, next, generatedAt, projectRef.current) } : current));
+  }
+
+  /** The user changed a Project details field: re-run the rules, as for a rule change. */
+  function changeProject(key: keyof ProjectInfo, value: number | null) {
+    const next = { ...projectRef.current, [key]: value };
+    projectRef.current = next;
+    setProject(next);
+    const generatedAt = new Date().toISOString();
+    setLoad((current) => (current.status === "ready" ? { ...current, report: runRules(current.result.building, rulesRef.current, generatedAt, next) } : current));
   }
 
   function resetRules() {
@@ -142,7 +169,9 @@ export function AppShell() {
   /** What each rule found, shown beside its switch. */
   const ruleStatuses = useMemo(() => {
     if (load.status !== "ready") return null;
-    return new Map<string, RuleStatus>(load.report.results.map((r) => [r.ruleId, { violations: r.violations.length, error: r.error }]));
+    return new Map<string, RuleStatus>(
+      load.report.results.map((r) => [r.ruleId, { violations: r.violations.length, error: r.error, needsProjectDetails: r.skipped.some((s) => s.needsProjectDetails) }]),
+    );
   }, [load]);
 
   // Which elements to paint red / green. Elements missing from the map are painted as grey context.
@@ -158,7 +187,8 @@ export function AppShell() {
   const pins = useMemo(() => {
     if (load.status !== "ready") return [];
     const info = indexElements(load.result.building);
-    return violationPins(load.report.violations, (id) => {
+    const { pinnable } = orderForTable(load.report.violations, buildingSubject(load.result.building).id);
+    return violationPins(pinnable, (id) => {
       const item = info.get(id);
       return item ? [item.label, item.where].filter(Boolean).join(", ") : undefined;
     });
@@ -191,7 +221,11 @@ export function AppShell() {
                 />
               </Section>
               <Separator />
-              <Section title="2. Rules">
+              <Section id="project-details" title="2. Project details">
+                <ProjectPanel project={project} prefilled={prefilled} resetNonce={projectNonce} onChange={changeProject} />
+              </Section>
+              <Separator />
+              <Section title="3. Rules">
                 <RulesPanel
                   rules={rules}
                   statuses={ruleStatuses}
@@ -228,7 +262,7 @@ export function AppShell() {
         <aside aria-label="Results" className="lg:min-h-0 lg:border-l">
           <ScrollArea className="h-full [&>[data-slot=scroll-area-viewport]>div]:block!">
             <div className="space-y-3 p-4">
-              <Section title="3. Results">
+              <Section title="4. Results">
                 <ResultsPanel
                   result={load.status === "ready" ? load.result : null}
                   report={load.status === "ready" ? load.report : null}

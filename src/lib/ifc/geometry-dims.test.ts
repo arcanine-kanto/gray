@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeMeshMetrics, convexHull, minAreaRectangle } from "./geometry-dims";
+import { computeMeshMetrics, convexHull, lowestPlaneTriangles, minAreaRectangle } from "./geometry-dims";
 
 /** Build a closed prism mesh from a plan polygon (counter-clockwise), extruded from z0 to z1. */
 function prism(polygon: [number, number][], z0: number, z1: number) {
@@ -154,5 +154,25 @@ describe("computeMeshMetrics: the fast path gives the same answer as a brute-for
     const start = performance.now();
     computeMeshMetrics({ positions, indices });
     expect(performance.now() - start).toBeLessThan(250); // about 100 ms now (worst case: a ring of distinct points); it was 377 ms before the optimisation
+  });
+});
+
+describe("lowestPlaneTriangles", () => {
+  const area = (t: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < t.length; i += 6) sum += Math.abs((t[i + 2] - t[i]) * (t[i + 5] - t[i + 1]) - (t[i + 4] - t[i]) * (t[i + 3] - t[i + 1])) / 2;
+    return sum;
+  };
+
+  it("returns only the underside, flattened to plan, with the same area as the footprint", () => {
+    const mesh = prism([[0, 0], [4000, 0], [4000, 3000], [0, 3000]], 100, 300);
+    const triangles = lowestPlaneTriangles(mesh);
+    expect(triangles.length).toBe(2 * 6); // the two bottom triangles, not the top
+    expect(area(triangles)).toBeCloseTo(12_000_000, 0);
+    expect(area(triangles)).toBeCloseTo(computeMeshMetrics(mesh)!.dims.footprintAreaMm2!, 0);
+  });
+
+  it("is empty for an empty mesh", () => {
+    expect(lowestPlaneTriangles({ positions: new Float32Array(), indices: new Uint32Array() })).toEqual([]);
   });
 });

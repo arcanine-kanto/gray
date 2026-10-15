@@ -4,8 +4,9 @@ import { useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { indexElements } from "@/lib/element-index";
 import type { LoadedIfc } from "@/lib/ifc/load-ifc";
-import { indexReport, type ComplianceReport, type RuleDefinition } from "@/lib/rules";
-import { pinNumbers, violationPins } from "@/lib/violation-pins";
+import { buildingSubject, indexReport, type ComplianceReport, type RuleDefinition } from "@/lib/rules";
+import { orderForTable, pinNumbers, violationPins } from "@/lib/violation-pins";
+import { BuildingFigures } from "./building-figures";
 import { ElementDetails } from "./element-details";
 import { ExportButtons } from "./export-buttons";
 import { ExtractionSummary } from "./extraction-summary";
@@ -28,7 +29,9 @@ interface ResultsPanelProps {
 export function ResultsPanel({ result, report, rules, selectedId, onSelect }: ResultsPanelProps) {
   const elementInfo = useMemo(() => (result ? indexElements(result.building) : new Map()), [result]);
   const index = useMemo(() => (report ? indexReport(report) : null), [report]);
-  const numbers = useMemo(() => pinNumbers(violationPins(report?.violations ?? [])), [report]);
+  const wholeBuildingId = result ? buildingSubject(result.building).id : "";
+  const ordered = useMemo(() => orderForTable(report?.violations ?? [], wholeBuildingId), [report, wholeBuildingId]);
+  const numbers = useMemo(() => pinNumbers(violationPins(ordered.pinnable)), [ordered]);
   const meshTypes = useMemo(() => new Map([...(result?.meshes ?? []), ...(result?.spaceMeshes ?? [])].map((m) => [m.elementId, m.ifcType])), [result]);
 
   if (!result || !report || !index) {
@@ -51,7 +54,7 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
 
         <TabsContent value="violations" className="space-y-4 pt-3">
           <PlaceholderBanner rules={rules} />
-          <ResultsSummary report={report} />
+          <ResultsSummary report={report} wholeBuildingId={wholeBuildingId} />
           {selectedId && (
             <ElementDetails
               elementId={selectedId}
@@ -66,7 +69,7 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
           )}
           {report.summary.rulesRun === 0 ? (
             <p className="rounded-md border p-3 text-sm" role="status">
-              All rules are switched off, so nothing was checked. Switch a rule on under &ldquo;2. Rules&rdquo;.
+              All rules are switched off, so nothing was checked. Switch a rule on under &ldquo;3. Rules&rdquo;.
             </p>
           ) : report.summary.elementsChecked === 0 ? (
             <p className="rounded-md border p-3 text-sm" role="status">
@@ -74,11 +77,12 @@ export function ResultsPanel({ result, report, rules, selectedId, onSelect }: Re
               missing. See the lists below and the &ldquo;Building data&rdquo; tab. This is not the same as &ldquo;no violations&rdquo;.
             </p>
           ) : (
-            <ViolationsTable violations={report.violations} numbers={numbers} info={elementInfo} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
+            <ViolationsTable violations={ordered.all} wholeBuildingId={wholeBuildingId} numbers={numbers} info={elementInfo} selectedId={selectedId} onSelect={(id) => onSelect(id, { focus: true })} />
           )}
           <SkippedList index={index} info={elementInfo} onSelect={(id) => onSelect(id, { focus: true })} />
         </TabsContent>
-        <TabsContent value="data" className="pt-3">
+        <TabsContent value="data" className="space-y-5 pt-3">
+          <BuildingFigures building={result.building} project={report.project} />
           <ExtractionSummary building={result.building} report={result.report} />
         </TabsContent>
         <TabsContent value="model" className="pt-3">

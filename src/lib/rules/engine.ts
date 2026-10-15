@@ -5,6 +5,7 @@
  * modify the model or the rules. One failing rule (bad parameter, unknown evaluator, unexpected bug) is reported on that rule's
  * result and never stops the others.
  */
+import { EMPTY_PROJECT, type ProjectInfo } from "@/lib/domain/project";
 import type { BuildingModel } from "@/lib/domain/types";
 import { RuleParamError } from "./params";
 import { getEvaluator } from "./registry";
@@ -24,11 +25,11 @@ function failedResult(rule: RuleDefinition, error: string): RuleResult {
   };
 }
 
-function runOne(model: BuildingModel, rule: RuleDefinition): RuleResult {
+function runOne(model: BuildingModel, rule: RuleDefinition, project: ProjectInfo): RuleResult {
   const evaluator = getEvaluator(rule.evaluatorId);
   if (!evaluator) return failedResult(rule, `Unknown evaluator "${rule.evaluatorId}".`);
   try {
-    const outcome = evaluator(model, rule.params);
+    const outcome = evaluator(model, rule.params, project);
     const violations: Violation[] = outcome.findings.map((finding) => ({
       ...finding,
       ruleId: rule.id,
@@ -54,13 +55,15 @@ function runOne(model: BuildingModel, rule: RuleDefinition): RuleResult {
   }
 }
 
-export function runRules(model: BuildingModel, rules: readonly RuleDefinition[], generatedAt: string): ComplianceReport {
-  const results = rules.filter((rule) => rule.enabled).map((rule) => runOne(model, rule));
+/** `project`: what the user entered under Project details. Left out, nothing is entered, and plot-level rules report "could not check". */
+export function runRules(model: BuildingModel, rules: readonly RuleDefinition[], generatedAt: string, project: ProjectInfo = EMPTY_PROJECT): ComplianceReport {
+  const results = rules.filter((rule) => rule.enabled).map((rule) => runOne(model, rule, project));
   const violations = results.flatMap((result) => result.violations);
   const checked = new Set(results.flatMap((result) => result.checkedElementIds));
   return {
     modelFileName: model.fileName,
     generatedAt,
+    project,
     results,
     violations,
     summary: {

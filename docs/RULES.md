@@ -1,9 +1,9 @@
 # The rules
 
-Five rules ship with v1. Each is **data** (`src/lib/rules/rules.config.json`: id, clause reference, severity, on/off, thresholds) plus a small **pure function**
+Eight rules ship: five that check single elements (v1) and three that check the whole building on its plot (Phase 9). Each is **data** (`src/lib/rules/rules.config.json`: id, clause reference, severity, on/off, thresholds) plus a small **pure function**
 (`src/lib/rules/evaluators/`) that reads only the normalized building model (millimetres, `null` for missing data).
 
-> **Every threshold and clause reference below is a PLACEHOLDER.** None was taken from UDCPR 2020 or NBC 2016, and all five rules carry `"verified": false`.
+> **Every threshold and clause reference below is a PLACEHOLDER.** None was taken from UDCPR 2020 or NBC 2016, and every rule carries `"verified": false`.
 > The numbers are round values chosen so the software can be built and tested. The checklist for replacing them with the real ones is
 > [`TODO-VERIFY.md`](TODO-VERIFY.md). Greater Mumbai (DCPR 2034) is out of scope.
 
@@ -18,7 +18,7 @@ For each element a rule looks at, exactly one of these happens:
 | **Not applicable** | The rule does not concern this element (e.g. a bathroom for a habitable-room rule) | grey |
 | **Could not check** | Data the rule needs is missing. Never silently treated as a pass or a fail | listed with the reason, and exported as a `could_not_check` row |
 
-Each measured value carries its **source**: `IFC` (declared in the file) or `Estimated` (measured from the 3D geometry, a fallback that every rule lets you switch off).
+Each measured value carries its **source**: `IFC` (declared in the file), `Estimated` (measured from the 3D geometry, a fallback that every rule lets you switch off) or `Entered` (typed under Project details).
 A message always says which one it used, so a reader can judge how far to trust it.
 
 Room-based rules classify a room by its **name** (Name + LongName + ObjectType) because IFC does not say which rooms are habitable. Two keyword lists, both editable in the UI,
@@ -98,6 +98,46 @@ A flight with nothing checkable is *could not check*.
 **Floor area:** as rule 2. **Windows of a room:** those linked by IFC space boundaries if the file has any; otherwise windows found **by position** (same storey, overlapping the room's height, within `proximityMm` of its outline).
 **Honest limit:** position matching never missed an IFC-linked window on the Duplex, but it can include a neighbouring room's window, so it is an **upper bound** on the glazing and can only make a room look better than it is. The message and a note say so.
 **Window area:** declared `OverallWidth × OverallHeight`, else measured from the window's mesh. A room with no window at all has ratio 0 and fails, with the evidence stated.
+
+---
+
+## Plot rules (6 to 8): the whole building
+
+These report against the **IfcBuilding**, listed as "Whole building" at the top of the results. It has no single place in 3D, so it gets no pin and is
+left out of pin numbering. They read **Project details** (plot area, permissible FSI, an extra height limit, the building height), which IFC files
+rarely hold: none of the five sample files does. A missing value makes the rule *could not check*, naming the field to fill in. Empty fields are
+prefilled from `Pset_SiteCommon` when a file declares it.
+
+They share the **building figures** (`src/lib/rules/building-figures.ts`), also shown under *Building data*:
+
+| Figure | Measured as | Bias |
+|---|---|---|
+| Ground storey | the storey whose elevation is closest to 0 | none known; null when no storey has an elevation |
+| Ground level | bottom of the ground storey's walls (else rooms), in geometry coordinates | storey elevations are not used: they can be offset from the geometry (the sports hall sample by -6.4 m) |
+| Height | top of every element on a storey, minus ground level | **overstates**: includes parapets and roof structures |
+| Floor area per storey | area **covered** by the storey's FLOOR / BASESLAB slabs, overlaps counted once (50 mm raster) | **overstates**: gross, includes walls, shafts, balconies. Finish-layer slabs are not double counted |
+| ...if the file has no typed floor slabs | sum of room areas, roof / void / shaft rooms left out | **understates**: no walls |
+| Footprint | floor area of the ground storey | ignores upper-floor projections |
+
+The area method is chosen **once per model**: if the file has typed floor slabs, a storey without one has no floor area (the Duplex roof storey's
+135 m² "roof volume" room is not floor area).
+
+## 6. Building height (`building-height-max`)
+
+*Planning. UDCPR 2020 (placeholder clause).* The building must not be taller than `maxHeightMm` (placeholder 15,000 mm), or than the
+**extra height limit** under Project details if that is lower (e.g. an airport height NOC). The height is the one entered under Project details,
+else the estimate above (`allowGeometryFallback`). The message says which limit governed.
+
+## 7. FSI (`fsi-max`)
+
+*Planning. UDCPR 2020 (placeholder clause).* Built-up area / plot area must not exceed the **permissible FSI entered under Project details**.
+It is entered, not computed, because it depends on road width, zone, premium FSI, TDR and ancillary FSI. Basements (storeys below the ground
+storey) are left out unless `includeBasements` is on, and a note lists what was left out. Shown as a plain factor (1.37), not a percentage.
+
+## 8. Ground coverage (`ground-coverage-max`)
+
+*Planning. UDCPR 2020 (placeholder clause).* Footprint / plot area must not exceed `maxCoverageRatio` (placeholder 50%). **Open question:**
+UDCPR may control coverage through marginal distances only. If no percentage limit applies, this rule is to be deleted (TODO-VERIFY 8.1).
 
 ---
 

@@ -36,5 +36,16 @@ export function violationPins(
   });
 }
 
+/**
+ * The violations as the results table lists them: whole-building ones (height, FSI, coverage) first, then the rest in their order.
+ * Whole-building violations get no pin (the building has no single place in 3D), so they are left out of the numbering and pin 1
+ * is always a pin you can see.
+ */
+export function orderForTable<T extends Pick<Violation, "elementId">>(violations: readonly T[], wholeBuildingId: string): { all: T[]; pinnable: T[] } {
+  const building = violations.filter((v) => v.elementId === wholeBuildingId);
+  const pinnable = violations.filter((v) => v.elementId !== wholeBuildingId);
+  return { all: [...building, ...pinnable], pinnable };
+}
+
 /** element id -> pin number, for the table. */
 export const pinNumbers = (pins: readonly ViolationPin[]): Map<string, number> => new Map(pins.map((pin) => [pin.elementId, pin.number]));

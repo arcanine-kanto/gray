@@ -132,7 +132,29 @@ describe("real sample: duplex apartment (IFC2x3, metre-based Revit export)", () 
 
   it("extracts the expected counts, with IfcWallStandardCase counted as walls", async () => {
     const { report } = await duplex();
-    expect(report.counts).toEqual({ IfcBuildingStorey: 4, IfcSpace: 21, IfcDoor: 14, IfcWindow: 24, IfcStairFlight: 2, IfcWall: 57 });
+    expect(report.counts).toEqual({ IfcBuildingStorey: 4, IfcSpace: 21, IfcDoor: 14, IfcWindow: 24, IfcStairFlight: 2, IfcWall: 57, IfcSlab: 21 });
+  });
+
+  it("reads slabs: 20 floors that carry their plan outline (same area as their footprint) and a roof that does not", async () => {
+    const { building } = await duplex();
+    const floors = building.slabs.filter((s) => s.predefinedType === "FLOOR");
+    expect(floors).toHaveLength(20);
+    expect(building.slabs.filter((s) => s.predefinedType === "ROOF").map((s) => s.planTrianglesMm)).toEqual([[]]);
+    for (const slab of floors) {
+      const t = slab.planTrianglesMm;
+      let area = 0;
+      for (let i = 0; i < t.length; i += 6) area += Math.abs((t[i + 2] - t[i]) * (t[i + 5] - t[i + 1]) - (t[i + 4] - t[i]) * (t[i + 3] - t[i + 1])) / 2;
+      expect(area / slab.geometryDims!.footprintAreaMm2!).toBeCloseTo(1, 6); // two routes to the same number
+      expect(slab.storeyId).not.toBeNull();
+    }
+  });
+
+  it("knows the building, its extent (foundations to roof top) and that the file declares no plot values", async () => {
+    const { building } = await duplex();
+    expect(building.building).toMatchObject({ id: "36", ifcGlobalId: "1xS3BCk291UvhgP2a6eflK" });
+    expect(building.buildingBounds!.min.z).toBeCloseTo(-1423, 0); // foundation walls on storey T/FDN
+    expect(building.buildingBounds!.max.z).toBeCloseTo(6762, 0);
+    expect(building.site).toEqual({ totalAreaMm2: null, floorAreaRatio: null, buildingHeightLimitMm: null });
   });
 
   it("door sizes are in millimetres, not metres or kilometres (unit sanity)", async () => {
@@ -186,6 +208,14 @@ describe("real samples with little data: nothing is invented", () => {
     expect(building.walls.every((w) => w.isExternal === null)).toBe(true);
     expect(report.notes.join(" ")).toMatch(/no space boundaries/);
     expect(building.doors).toHaveLength(0);
+    // slabs with no PredefinedType are not assumed to be floors, so they carry no outline
+    expect(building.slabs.length).toBeGreaterThan(0);
+    expect(building.slabs.every((s) => s.predefinedType === null && s.planTrianglesMm.length === 0)).toBe(true);
+  });
+
+  it("sports hall: a Pset_SiteCommon that holds only a reference label gives no plot values", async () => {
+    const { building } = await load("sports-hall", () => sample("sports-hall-ifc4.ifc"));
+    expect(building.site).toEqual({ totalAreaMm2: null, floorAreaRatio: null, buildingHeightLimitMm: null });
   });
 
   it("a file without any building elements gives an empty (but valid) model", async () => {

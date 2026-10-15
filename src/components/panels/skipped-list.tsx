@@ -1,9 +1,12 @@
 import type { ReportIndex } from "@/lib/rules";
 import type { ElementInfo } from "@/lib/element-index";
 
-/** What the rules could NOT check (missing data) and what they do not apply to. Collapsed by default; native <details> is keyboard accessible. */
+/**
+ * What the rules could NOT check (missing data) and what they do not apply to. Collapsed by default; native <details> is keyboard accessible.
+ * Plot checks waiting for Project details are not repeated here: the summary above asks for them directly.
+ */
 export function SkippedList({ index, info, onSelect }: { index: ReportIndex; info: Map<string, ElementInfo>; onSelect: (elementId: string) => void }) {
-  const skipped = [...index.skipped.entries()].flatMap(([id, items]) => items.map((item) => ({ id, ...item })));
+  const skipped = [...index.skipped.entries()].flatMap(([id, items]) => items.filter((item) => !item.needsProjectDetails).map((item) => ({ id, ...item })));
   const notApplicable = [...index.notApplicable.keys()];
   if (skipped.length === 0 && notApplicable.length === 0) return null;
   const nameOf = (id: string) => info.get(id)?.label ?? `#${id}`;

@@ -6,7 +6,7 @@
  * Ids are explicit numbers (id = String(expressId), as in a real parsed model), so there is no hidden counter and tests are deterministic.
  * A box helper keeps bbox and measured sizes consistent with each other.
  */
-import type { Box3, Door, ElementBase, GeometryDims, Space, StairFlight, Storey, Wall, Window } from "../types";
+import type { Box3, Door, ElementBase, GeometryDims, Slab, Space, StairFlight, Storey, Wall, Window } from "../types";
 
 export interface BoxSpec {
   x: number;
@@ -102,4 +102,24 @@ export function makeStairFlight(
 
 export function makeWall(id: number, o: Common & { isExternal?: boolean | null } = {}): Wall {
   return { ...base(id, "IfcWall", o), kind: "wall", isExternal: o.isExternal ?? null };
+}
+
+/** Two triangles covering a plan rectangle, in the Slab.planTrianglesMm layout. */
+export function rectangleTriangles(x: number, y: number, dx: number, dy: number): number[] {
+  return [x, y, x + dx, y, x + dx, y + dy, x, y, x + dx, y + dy, x, y + dy];
+}
+
+/**
+ * A slab. By default a FLOOR whose outline is the plan rectangle of its box (pass `planTrianglesMm` for any other shape,
+ * or `predefinedType` to make a roof or landing, which carry no outline, as in the real parser).
+ */
+export function makeSlab(id: number, o: Common & { predefinedType?: string | null; planTrianglesMm?: number[] } = {}): Slab {
+  const predefinedType = o.predefinedType === undefined ? "FLOOR" : o.predefinedType;
+  const isFloor = predefinedType === "FLOOR" || predefinedType === "BASESLAB";
+  return {
+    ...base(id, "IfcSlab", o),
+    kind: "slab",
+    predefinedType,
+    planTrianglesMm: o.planTrianglesMm ?? (isFloor && o.box ? rectangleTriangles(o.box.x, o.box.y, o.box.dx, o.box.dy) : []),
+  };
 }

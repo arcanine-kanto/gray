@@ -156,6 +156,26 @@ function planOutlineCandidates(p: Float32Array, minX: number, minY: number): Poi
 /** Vertices closer than this to the lowest point count as "on the floor" when measuring footprint (mm). */
 const FLOOR_TOLERANCE_MM = 2;
 
+/** Calls `visit` with the position offsets (into `p`) of each triangle lying on the plane z = minZ. */
+function forEachLowestTriangle(p: Float32Array, idx: Uint32Array, minZ: number, visit: (a: number, b: number, c: number) => void): void {
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    if (p[a + 2] > minZ + FLOOR_TOLERANCE_MM || p[b + 2] > minZ + FLOOR_TOLERANCE_MM || p[c + 2] > minZ + FLOOR_TOLERANCE_MM) continue;
+    visit(a, b, c);
+  }
+}
+
+/** The triangles on a mesh's lowest plane, flattened to plan: x1,y1,x2,y2,x3,y3 per triangle (mm). Empty if the mesh has no vertices. */
+export function lowestPlaneTriangles(mesh: Pick<ElementMesh, "positions" | "indices">): number[] {
+  const p = mesh.positions;
+  let minZ = Infinity;
+  for (let i = 2; i < p.length; i += 3) if (p[i] < minZ) minZ = p[i];
+  const out: number[] = [];
+  if (minZ === Infinity) return out;
+  forEachLowestTriangle(p, mesh.indices, minZ, (a, b, c) => out.push(p[a], p[a + 1], p[b], p[b + 1], p[c], p[c + 1]));
+  return out;
+}
+
 /**
  * Bounds and sizes for one element's mesh. Null if the mesh has no vertices.
  *
@@ -180,12 +200,9 @@ export function computeMeshMetrics(mesh: Pick<ElementMesh, "positions" | "indice
   const rect = minAreaRectangle(planOutlineCandidates(p, minX, minY));
 
   let footprint = 0;
-  const idx = mesh.indices;
-  for (let t = 0; t + 2 < idx.length; t += 3) {
-    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
-    if (p[a + 2] > minZ + FLOOR_TOLERANCE_MM || p[b + 2] > minZ + FLOOR_TOLERANCE_MM || p[c + 2] > minZ + FLOOR_TOLERANCE_MM) continue;
+  forEachLowestTriangle(p, mesh.indices, minZ, (a, b, c) => {
     footprint += Math.abs((p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[c] - p[a]) * (p[b + 1] - p[a + 1])) / 2;
-  }
+  });
 
   return {
     bbox: { min: { x: minX, y: minY, z: minZ }, max: { x: maxX, y: maxY, z: maxZ } },

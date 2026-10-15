@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compliantModel, NON_COMPLIANT_EXPECTATIONS, nonCompliantModel } from "@/lib/domain/fixtures/models";
+import { COMPLIANT_PROJECT, compliantModel, NON_COMPLIANT_EXPECTATIONS, nonCompliantModel } from "@/lib/domain/fixtures/models";
 import type { BuildingModel } from "@/lib/domain/types";
 import { defaultRuleDefinitions } from "./config";
 import { runRules } from "./engine";
@@ -54,8 +54,9 @@ describe("runRules on the deliberately non-compliant fixture", () => {
     expect(report.modelFileName).toBe("non-compliant-mock-house.ifc");
     expect(report.generatedAt).toBe(NOW);
     // distinct elements checked: 5 doors + 8 rooms + 1 stair flight. 9 violations (door 2, room area 2, ceiling 1, stair 2, window share 2).
-    // skipped: store door, unnamed room (area rule), unnamed room (window rule). not applicable: kitchen + bathroom, for each of the two rules that classify rooms.
-    expect(report.summary).toEqual({ rulesRun: 5, rulesWithErrors: 0, elementsChecked: 14, violations: 9, skipped: 3, notApplicable: 4 });
+    // skipped: store door, unnamed room (area rule), unnamed room (window rule), and the building for each of the three plot rules
+    // (no project details were given, and the mock has no building bounds). not applicable: kitchen + bathroom, for each of the two rules that classify rooms.
+    expect(report.summary).toEqual({ rulesRun: 8, rulesWithErrors: 0, elementsChecked: 14, violations: 9, skipped: 6, notApplicable: 4 });
     expect(report.violations).toHaveLength(9);
   });
 
@@ -70,10 +71,20 @@ describe("runRules on the deliberately non-compliant fixture", () => {
 
 describe("runRules on the compliant fixture", () => {
   it("reports no violations and skips nothing", () => {
-    const report = runRules(compliantModel(), defaultRuleDefinitions(), NOW);
+    const report = runRules(compliantModel(), defaultRuleDefinitions(), NOW, COMPLIANT_PROJECT);
     expect(report.violations).toEqual([]);
     expect(report.summary).toMatchObject({ violations: 0, skipped: 0, rulesWithErrors: 0 });
-    expect(report.summary.elementsChecked).toBe(6); // 2 doors + 3 rooms (living, bedroom, kitchen: all have a height) + 1 stair flight
+    expect(report.summary.elementsChecked).toBe(7); // 2 doors + 3 rooms (living, bedroom, kitchen: all have a height) + 1 stair flight + the building
+    expect(report.project).toBe(COMPLIANT_PROJECT); // kept with the report
+  });
+
+  it("without project details, the plot rules say what to enter instead of passing", () => {
+    const report = runRules(compliantModel(), defaultRuleDefinitions(), NOW);
+    const reasons = report.results.flatMap((r) => r.skipped.map((s) => `${r.ruleId}: ${s.reason}`));
+    expect(reasons).toEqual([
+      "fsi-max: Enter the plot area and the permissible FSI under Project details to check FSI.",
+      "ground-coverage-max: Enter the plot area under Project details to check ground coverage.",
+    ]); // the height needs no input: it is measured from the model
   });
 });
 
@@ -135,8 +146,16 @@ describe("enabling, ordering and severity", () => {
     const rules = defaultRuleDefinitions().reverse();
     rules.find((r) => r.id === "door-clear-width")!.enabled = false;
     const report = runRules(nonCompliantModel(), rules, NOW);
-    expect(report.results.map((r) => r.ruleId)).toEqual(["window-floor-area-ratio", "stair-riser-tread", "min-ceiling-height", "habitable-room-min-area"]);
-    expect(report.summary.rulesRun).toBe(4);
+    expect(report.results.map((r) => r.ruleId)).toEqual([
+      "ground-coverage-max",
+      "fsi-max",
+      "building-height-max",
+      "window-floor-area-ratio",
+      "stair-riser-tread",
+      "min-ceiling-height",
+      "habitable-room-min-area",
+    ]);
+    expect(report.summary.rulesRun).toBe(7);
   });
 
   it("with every rule off, the report is empty but valid", () => {

@@ -24,7 +24,7 @@ export interface RuleNote {
   ruleName: string;
 }
 
-export type SkippedNote = RuleNote & { reason: string; elementName: string };
+export type SkippedNote = RuleNote & { reason: string; elementName: string; needsProjectDetails: boolean };
 
 export interface ReportIndex {
   /** Elements that at least one rule evaluated (pass or fail). */
@@ -68,7 +68,7 @@ export function indexReport(report: ComplianceReport): ReportIndex {
       entry.violations.push(violation);
     }
     for (const item of result.skipped) {
-      push(skipped, item.elementId, { ruleId: result.ruleId, ruleName: result.ruleName, reason: item.reason, elementName: item.elementName });
+      push(skipped, item.elementId, { ruleId: result.ruleId, ruleName: result.ruleName, reason: item.reason, elementName: item.elementName, needsProjectDetails: item.needsProjectDetails === true });
     }
     for (const note of result.notes) push(notes, note.elementId, { ruleId: result.ruleId, ruleName: result.ruleName, message: note.message });
     for (const elementId of result.notApplicableElementIds) push(notApplicable, elementId, { ruleId: result.ruleId, ruleName: result.ruleName });

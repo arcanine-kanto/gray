@@ -21,7 +21,7 @@ describe("duplex apartment (IFC2x3): room areas exist only as geometry", () => {
     const { building } = await load("duplex-apartment-ifc2x3.ifc");
     const report = runRules(building, defaultRuleDefinitions(), "t");
     expect(report.summary.rulesWithErrors).toBe(0);
-    expect(report.summary.rulesRun).toBe(5);
+    expect(report.summary.rulesRun).toBe(8);
   });
 
   it("flags exactly the doors whose declared OverallWidth is below the minimum (checked independently)", async () => {
@@ -109,5 +109,23 @@ describe("a file with no doors", () => {
     expect(room.checkedElementIds).toHaveLength(1);
     expect(room.fallbackElementIds).toHaveLength(1);
     expect(room.notApplicableElementIds).toHaveLength(1); // "entry hall hallway"
+  });
+});
+
+describe("duplex apartment: plot rules (the figures quoted in the README)", () => {
+  it("6 violations with no Project details (height passes, FSI and coverage say what to enter); on a 250 m2 plot, FSI 1.20 and coverage 72%", async () => {
+    const { building } = await load("duplex-apartment-ifc2x3.ifc");
+    const bare = runRules(building, defaultRuleDefinitions(), "t");
+    expect(bare.violations).toHaveLength(6);
+    expect(resultOf(bare, "building-height-max").checkedElementIds).toEqual(["36"]);
+    expect(resultOf(bare, "fsi-max").skipped[0].reason).toMatch(/^Enter the plot area and the permissible FSI/);
+
+    const withPlot = runRules(building, defaultRuleDefinitions(), "t", { plotAreaMm2: 250_000_000, permissibleFsi: 1.1, heightLimitMm: null, declaredHeightMm: null });
+    const fsi = resultOf(withPlot, "fsi-max").violations;
+    expect(fsi).toHaveLength(1);
+    expect(fsi[0].elementId).toBe("36");
+    expect(fsi[0].measured).toBeCloseTo(1.2, 2); // (181 + 118) m2 / 250 m2
+    expect(resultOf(withPlot, "ground-coverage-max").violations[0].measured).toBeCloseTo(0.72, 2); // 181 / 250
+    expect(withPlot.violations).toHaveLength(8);
   });
 });

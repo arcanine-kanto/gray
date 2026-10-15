@@ -16,6 +16,10 @@ const model = (parts: Partial<BuildingModel>): BuildingModel => ({
   windows: [],
   stairFlights: [],
   walls: [],
+  slabs: [],
+  building: null,
+  buildingBounds: null,
+  site: { totalAreaMm2: null, floorAreaRatio: null, buildingHeightLimitMm: null },
   ...parts,
 });
 
@@ -126,4 +130,15 @@ describe("real Duplex: four doors of one type are told apart", () => {
     expect(flights.every((f) => f.where.includes(" in "))).toBe(true);
     expect(new Set(flights.map((f) => f.where)).size).toBe(2);
   }, 60000);
+});
+
+describe("the whole building", () => {
+  it("is in the index as 'Whole building', so plot-rule results have a readable label", () => {
+    const index = indexElements(model({ building: { id: "36", ifcGlobalId: "G", name: "Duplex" } }));
+    expect(index.get("36")).toMatchObject({ label: "Whole building", ifcType: "IfcBuilding", name: "Duplex", ifcGlobalId: "G", where: "" });
+  });
+
+  it("still has an entry when the file has no IfcBuilding", () => {
+    expect(indexElements(model({})).get("building")).toMatchObject({ label: "Whole building" });
+  });
 });

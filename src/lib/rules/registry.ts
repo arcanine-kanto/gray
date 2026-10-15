@@ -2,7 +2,10 @@
  * Maps a rule's `evaluatorId` to its evaluator function. Adding a rule = write an evaluator, register it here,
  * add a definition to rules.config.json. The engine itself never changes.
  */
+import { evaluateBuildingHeightMax } from "./evaluators/building-height-max";
 import { evaluateDoorClearWidth } from "./evaluators/door-clear-width";
+import { evaluateFsiMax } from "./evaluators/fsi-max";
+import { evaluateGroundCoverageMax } from "./evaluators/ground-coverage-max";
 import { evaluateHabitableRoomMinArea } from "./evaluators/habitable-room-min-area";
 import { evaluateMinCeilingHeight } from "./evaluators/min-ceiling-height";
 import { evaluateStairRiserTread } from "./evaluators/stair-riser-tread";
@@ -15,6 +18,9 @@ const EVALUATORS: Readonly<Record<string, RuleEvaluator>> = {
   "min-ceiling-height": evaluateMinCeilingHeight,
   "stair-riser-tread": evaluateStairRiserTread,
   "window-floor-area-ratio": evaluateWindowFloorAreaRatio,
+  "building-height-max": evaluateBuildingHeightMax,
+  "fsi-max": evaluateFsiMax,
+  "ground-coverage-max": evaluateGroundCoverageMax,
 };
 
 export function getEvaluator(evaluatorId: string): RuleEvaluator | null {

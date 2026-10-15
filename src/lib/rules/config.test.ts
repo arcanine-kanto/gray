@@ -21,8 +21,17 @@ const validRule = () => ({
 describe("shipped rules.config.json", () => {
   const rules = defaultRuleDefinitions();
 
-  it("loads and contains the five v1 rules", () => {
-    expect(rules.map((r) => r.id)).toEqual(["door-clear-width", "habitable-room-min-area", "min-ceiling-height", "stair-riser-tread", "window-floor-area-ratio"]);
+  it("loads and contains the five element rules and the three plot rules", () => {
+    expect(rules.map((r) => r.id)).toEqual([
+      "door-clear-width",
+      "habitable-room-min-area",
+      "min-ceiling-height",
+      "stair-riser-tread",
+      "window-floor-area-ratio",
+      "building-height-max",
+      "fsi-max",
+      "ground-coverage-max",
+    ]);
   });
 
   it("every rule points at a registered evaluator", () => {

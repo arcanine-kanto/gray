@@ -1,12 +1,13 @@
 "use client";
 
 import { CircleCheck, Info, OctagonX, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ElementInfo } from "@/lib/element-index";
-import { formatValue, limitWords, type Severity, type Violation } from "@/lib/rules";
+import { describeSource, formatValue, limitWords, type Severity, type Violation } from "@/lib/rules";
+import { groupViolations } from "@/lib/results-view";
 import { cn } from "@/lib/utils";
 
 const SEVERITY: Record<Severity, { label: string; Icon: typeof Info; className: string }> = {
@@ -27,13 +28,10 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 }
 
 export function SourceBadge({ source }: { source: Violation["valueSource"] }) {
-  return source === "ifc" ? (
-    <Badge variant="secondary" title="The value is written in the IFC file">
-      From file
-    </Badge>
-  ) : (
-    <Badge variant="outline" title="The IFC file has no value; it was estimated from the 3D geometry">
-      Estimated
+  const { badge, sentence } = describeSource(source);
+  return (
+    <Badge variant={source === "geometry" ? "outline" : "secondary"} title={sentence}>
+      {badge}
     </Badge>
   );
 }
@@ -67,7 +65,6 @@ function Row({ violation, number, info, selected, onSelect }: { violation: Viola
               {info?.where && <span className="block text-xs break-words text-muted-foreground">{info.where}</span>}
             </span>
           </span>
-          <span className="block text-xs text-muted-foreground">{violation.ruleName}</span>
           <SeverityLabel severity={violation.severity} />
         </button>
       </TableCell>
@@ -86,8 +83,21 @@ function Row({ violation, number, info, selected, onSelect }: { violation: Viola
 const INITIAL_ROWS = 100;
 const MORE_ROWS = 400;
 
-/** The violations, one row each. Selecting a row selects the element (and the parent flies the camera to it). */
-export function ViolationsTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
+interface TableProps {
+  /** In table order (orderForTable): whole-building first, then rule by rule. */
+  violations: readonly Violation[];
+  wholeBuildingId: string;
+  numbers: ReadonlyMap<string, number>;
+  info: ReadonlyMap<string, ElementInfo>;
+  selectedId: string | null;
+  onSelect: (elementId: string) => void;
+}
+
+/**
+ * The violations, grouped by rule under a header with the count, one row per element. Selecting a row selects the element
+ * (and the parent flies the camera to it).
+ */
+export function ViolationsTable({ violations, wholeBuildingId, numbers, info, selectedId, onSelect }: TableProps) {
   if (violations.length === 0) {
     return (
       <div className="flex items-start gap-2 rounded-md border p-3 text-sm" role="status">
@@ -96,11 +106,28 @@ export function ViolationsTable({ violations, numbers, info, selectedId, onSelec
       </div>
     );
   }
-  return <PagedTable violations={violations} numbers={numbers} info={info} selectedId={selectedId} onSelect={onSelect} />;
+  return <PagedTable violations={violations} wholeBuildingId={wholeBuildingId} numbers={numbers} info={info} selectedId={selectedId} onSelect={onSelect} />;
 }
 
-function PagedTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
+const groupKey = (v: Violation, wholeBuildingId: string) => `${v.ruleId}|${v.elementId === wholeBuildingId}`;
+
+function GroupHeader({ name, count, wholeBuilding }: { name: string; count: number; wholeBuilding: boolean }) {
+  return (
+    <TableRow className="bg-muted/50 hover:bg-muted/50">
+      <TableCell colSpan={2} className="py-1.5 whitespace-normal">
+        <span className="text-xs font-semibold">{name}</span>
+        <span className="text-xs text-muted-foreground">
+          {" "}
+          · {count} {wholeBuilding ? "(whole building, no pin)" : count === 1 ? "element" : "elements"}
+        </span>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function PagedTable({ violations, wholeBuildingId, numbers, info, selectedId, onSelect }: TableProps) {
   const [shown, setShown] = useState(INITIAL_ROWS);
+  const counts = useMemo(() => new Map(groupViolations(violations, wholeBuildingId).map((g) => [`${g.ruleId}|${g.wholeBuilding}`, g.violations.length])), [violations, wholeBuildingId]);
   // A selected element must be visible in the table even if it is further down than the rows drawn so far.
   const selectedIndex = selectedId === null ? -1 : violations.findIndex((v) => v.elementId === selectedId);
   const visible = Math.max(shown, selectedIndex + 1);
@@ -109,14 +136,21 @@ function PagedTable({ violations, numbers, info, selectedId, onSelect }: { viola
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>What failed</TableHead>
+          <TableHead>Where</TableHead>
           <TableHead className="text-right">Found / needed</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {violations.slice(0, visible).map((violation, index) => (
-          <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} number={numbers.get(violation.elementId)} info={info.get(violation.elementId)} selected={violation.elementId === selectedId} onSelect={onSelect} />
-        ))}
+        {violations.slice(0, visible).map((violation, index) => {
+          const key = groupKey(violation, wholeBuildingId);
+          const startsGroup = index === 0 || groupKey(violations[index - 1], wholeBuildingId) !== key;
+          return (
+            <Fragment key={`${violation.ruleId}|${violation.elementId}|${index}`}>
+              {startsGroup && <GroupHeader name={violation.ruleName} count={counts.get(key) ?? 0} wholeBuilding={violation.elementId === wholeBuildingId} />}
+              <Row violation={violation} number={numbers.get(violation.elementId)} info={info.get(violation.elementId)} selected={violation.elementId === selectedId} onSelect={onSelect} />
+            </Fragment>
+          );
+        })}
       </TableBody>
     </Table>
       {visible < violations.length && (

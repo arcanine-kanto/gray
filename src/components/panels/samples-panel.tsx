@@ -46,7 +46,11 @@ export function SamplesPanel({ disabled, onPick, onError }: SamplesPanelProps) {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">Licence and source: /samples/LICENSES.md</p>
+      <p className="text-xs text-muted-foreground">
+        <a href="/samples/LICENSES.md" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+          Licence and source of the demo model
+        </a>
+      </p>
     </div>
   );
 }

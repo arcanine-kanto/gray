@@ -9,14 +9,16 @@
  *
  * Rules only ever see the normalized BuildingModel (plain objects, millimetres), never IFC or web-ifc.
  */
+import type { ProjectInfo } from "@/lib/domain/project";
 import type { BuildingModel } from "@/lib/domain/types";
 
 export type Severity = "error" | "warning" | "info";
 
-export type RuleCategory = "egress" | "room-size" | "height" | "stairs" | "light-ventilation" | "fire-life-safety";
+export type RuleCategory = "egress" | "room-size" | "height" | "stairs" | "light-ventilation" | "fire-life-safety" | "planning";
 
 /** Unit of a measured / required value. */
-export type Unit = "mm" | "mm2" | "ratio" | "count";
+/** "ratio" is shown as a percentage (window share 10%); "factor" as a plain number (FSI 1.10), where a percentage would mislead. */
+export type Unit = "mm" | "mm2" | "ratio" | "factor" | "count";
 
 export type ParamValue = number | string | boolean | string[];
 export type RuleParams = Record<string, ParamValue>;
@@ -57,8 +59,11 @@ export interface RuleDefinition {
   evaluatorId: string;
 }
 
-/** Where a measured number came from. Always stated in the message so a reader can judge how far to trust it. */
-export type ValueSource = "ifc" | "geometry";
+/**
+ * Where a measured number came from. Always stated in the message so a reader can judge how far to trust it.
+ * "user" = typed into Project details (e.g. the building height as the architect measured it).
+ */
+export type ValueSource = "ifc" | "geometry" | "user";
 
 /** What an evaluator reports for one element that breaks the rule. The engine turns it into a full Violation. */
 export interface Finding {
@@ -88,6 +93,8 @@ export interface SkippedElement {
   elementId: string;
   elementName: string;
   reason: string;
+  /** True when typing a value under Project details would let the rule run (the UI then points the user there). */
+  needsProjectDetails?: boolean;
 }
 
 /** A remark about one element that is not a violation: how a value was obtained, or why some data was not trusted. */
@@ -111,8 +118,11 @@ export interface RuleOutcome {
   notes: ElementNote[];
 }
 
-/** The CODE half of a rule. Pure: the same inputs always give the same outputs, and it touches no globals. */
-export type RuleEvaluator = (model: BuildingModel, params: RuleParams) => RuleOutcome;
+/**
+ * The CODE half of a rule. Pure: the same inputs always give the same outputs, and it touches no globals.
+ * `project` holds what the user entered about the plot; element rules ignore it, and plot rules treat it as "nothing entered" when absent.
+ */
+export type RuleEvaluator = (model: BuildingModel, params: RuleParams, project?: ProjectInfo) => RuleOutcome;
 
 export interface RuleResult {
   ruleId: string;
@@ -131,6 +141,8 @@ export interface ComplianceReport {
   modelFileName: string;
   /** ISO timestamp, supplied by the caller so the engine stays pure. */
   generatedAt: string;
+  /** The project details the rules ran with, kept with the report for the same reason the rules are (see export/json.ts). */
+  project: ProjectInfo;
   results: RuleResult[];
   /** All violations of all rules, flattened, for the table and for export. */
   violations: Violation[];

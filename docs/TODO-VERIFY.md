@@ -68,6 +68,36 @@ For each row: find the clause in the official text, then fill in the clause numb
 | 5.5 | `proximityMm` | `300` | NOT a regulatory value: how close a window must be to a room to count when the IFC does not link them. Windows found this way are an upper bound (a neighbour's window may be included). Decide whether a result that rests on it should be a violation or only a warning. | [ ] |
 | 5.6 | `severity` | `error` | Hard violation or warning. | [ ] |
 
+## Rule 6: Building height (`building-height-max`)
+
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 6.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause(s) that limit building height for PMC / PCMC: by road width, by plot, by zone (e.g. hill-top / hill-slope, congested area). | [ ] |
+| 6.2 | `maxHeightMm` | `15000` | The limit for the case being checked. It is probably not one number: if it depends on road width, the rule needs that input (Project details) and a table of bands. | [ ] |
+| 6.3 | How height is measured | from the bottom of the ground-storey walls to the highest point of the model | The regulation's definition: from which level (average ground level, road level, plinth?) to which (terrace slab top? parapet?), and what is excluded (parapet, stair cabin, lift machine room, water tank). The model estimate includes all of them. | [ ] |
+| 6.4 | Height limits from outside UDCPR | typed into Project details as one optional limit | Airport (AAI NOCAS, Lohegaon), defence and fire-service limits: confirm they are separate NOCs, and whether any applies automatically by location. | [ ] |
+| 6.5 | `severity` | `error` | Hard violation or warning. | [ ] |
+
+## Rule 7: FSI (`fsi-max`)
+
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 7.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause(s) defining FSI, built-up area and permissible FSI (basic, premium, TDR, ancillary). | [ ] |
+| 7.2 | Permissible FSI | typed into Project details | Nothing to look up for the software: the architect enters it. Later, a road-width table could compute the basic FSI (docs/PHASE-9-PLAN.md, D1). | [ ] |
+| 7.3 | Built-up area basis | gross area covered by floor slabs, per storey | Which areas the regulation excludes from FSI (staircases, lift wells, balconies up to a limit, services, parking floors, refuge areas). None are excluded now, so the achieved FSI can be overstated. | [ ] |
+| 7.4 | `includeBasements` | `false` | Whether basements count towards FSI, and under what use (parking, services, habitable). | [ ] |
+| 7.5 | `severity` | `error` | Hard violation or warning. | [ ] |
+
+## Rule 8: Ground coverage (`ground-coverage-max`)
+
+| # | Item | Placeholder now | What to look up | Done |
+|---|---|---|---|---|
+| 8.1 | Does the limit exist? | the rule exists | **Whether UDCPR sets a percentage ground-coverage limit for PMC / PCMC plots of this type at all**, or controls coverage through marginal distances only. If no percentage applies, delete the rule (do not keep an invented value). | [ ] |
+| 8.2 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | The clause, if 8.1 says the limit exists. | [ ] |
+| 8.3 | `maxCoverageRatio` | `0.5` (50%) | The limit, and whether it differs by zone, plot size or building use. | [ ] |
+| 8.4 | Footprint basis | floor area of the ground storey | Whether upper-floor projections, porches, stilts or basements beyond the building line count towards coverage. | [ ] |
+| 8.5 | `severity` | `error` | Hard violation or warning. | [ ] |
+
 ## Stretch rules
 
 Corridor minimum width and exit travel distance are built only if approved, and would be added to this file at that point.

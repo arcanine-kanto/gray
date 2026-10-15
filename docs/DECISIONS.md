@@ -35,6 +35,32 @@ The UI shows a banner, exports carry a `rule_verified` flag, an `-unverified` fi
 
 **10. "Habitable room" comes from editable keyword lists on the room name; exclusion wins; an unrecognised name is not judged.** IFC does not say which rooms are habitable and names are free text. Better to not judge than to judge wrongly.
 
+## Plot rules (Phase 9)
+
+**18. Plot facts are typed in, never guessed, and the permissible FSI is entered rather than computed.**
+None of the five sample files declares a plot area or FSI (`Pset_SiteCommon` is either absent or holds only a label). Under UDCPR the permissible FSI
+depends on road width, zone, premium FSI, TDR and ancillary FSI; computing it wrongly would be worse than asking. A missing entry makes the rule
+"could not check", naming the field, as missing IFC data does (decision 4). Cost: the user must know the number.
+
+**19. Floor area is the area the slabs COVER, not the sum of their areas.** Exporters model finish layers as separate slabs on top of the structural
+one (the sports hall: a 15 mm tile slab over each floor; the Duplex: two finish slabs per flat). Summing would count floors twice: on Duplex Level 1 the
+slabs sum to 307 m² but cover 181 m² (the rooms are 126 m²). Measured by rasterising the slab undersides on a 50 mm grid: exact for rectangles,
+within 0.1% for ordinary shapes, up to ~2% on small shapes with an edge near 45°. Cost: an approximation, and gross area (walls, shafts included), so
+the FSI it gives errs towards flagging, and the message says so.
+
+**20. Ground level comes from geometry, not from storey elevations.** Elevations are properties and need not match geometry coordinates: in the
+sports hall the geometry sits 6.4 m below the declared elevations. So the ground storey is chosen by elevation (closest to 0), and its level is the
+bottom of its walls. The height includes parapets; the user can type the regulation's height to override it.
+
+**21. Whole-building results have no pin.** They are reported against the IfcBuilding (or a fallback id when a file has none), listed first, and left
+out of pin numbering, so pin 1 is always something you can see in 3D.
+
+**22. Results read top-down: the headline, then the next step, then the detail.** One sentence first ("9 violations in 5 elements, and the building
+as a whole fails FSI"); then, if a plot check is waiting for input, a callout that names the field and links to it (not hidden in a collapsed
+"could not check" list, where it would read as a pass); then the smaller counts as one line of text. The table is grouped by rule with a count per
+group, so rows no longer repeat the rule name. Rules are split into "Rooms, doors and stairs" and "Whole building on its plot". The rule a skip
+belongs to says whether Project details would fix it (`needsProjectDetails`), so the UI never matches on message text.
+
 ## Viewer and performance
 
 **11. A plain `ViewerScene` class (not a React-three wrapper), colour-coded by status, with on-demand rendering and a click priority: solid element > room volume > context.**
