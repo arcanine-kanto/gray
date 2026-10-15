@@ -11,7 +11,7 @@
  * Kept as a single async function with transferable output so it can move into a Web Worker later
  * if large files freeze the UI (measurements are in docs/PHASE-2-REPORT.md).
  */
-import { IFCSPACE, IfcAPI, LogLevel } from "web-ifc";
+import { IFCPRODUCT, IFCSPACE, IfcAPI, LogLevel } from "web-ifc";
 import type { BuildingModel, ElementMesh, ExtractionReport } from "@/lib/domain/types";
 import { extractBuildingModel } from "./extract";
 import { computeBounds, ElementGeometryBuilder, type Bounds, type Rgba } from "./geometry";
@@ -31,8 +31,16 @@ export interface LoadOptions {
    * Never compare geometry coordinates with elevations read from IFC properties.
    */
   coordinateToOrigin?: boolean;
-  /** Called when a new stage starts (after the UI has had a chance to repaint). */
-  onProgress?: (stage: LoadStage) => void;
+  /**
+   * Called when a stage starts, and during the geometry stage with `fraction` (0..1) of the elements done.
+   * On the main thread the UI cannot repaint during a stage, so only the stage change is useful there; in a Web Worker both are.
+   */
+  onProgress?: (stage: LoadStage, fraction?: number) => void;
+  /**
+   * Pause for the browser to repaint between stages (default true). Wanted on the main thread so a "loading" panel appears before the
+   * long blocking calls; turned OFF inside a Web Worker, which has no UI to repaint (and where animation frames can stall in a background tab).
+   */
+  yieldBetweenStages?: boolean;
 }
 
 export interface LoadStats {
@@ -73,6 +81,19 @@ export class IfcLoadError extends Error {
   }
 }
 
+/**
+ * A message safe to show the user for something that went wrong while reading a file.
+ * WebAssembly has a fixed memory ceiling, and a model too big for it fails with a cryptic "Aborted(...)" or "out of memory":
+ * say plainly that the file is too big for this browser tab.
+ */
+export function explainLoadFailure(error: unknown): string {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  if (/out of memory|oom|cannot allocate|memory access out of bounds|array buffer allocation|invalid (typed )?array length|Aborted\(/i.test(text) || (error instanceof RangeError && /memory|allocation|length/i.test(text))) {
+    return "This model is too large for the memory available to this browser tab. Try a smaller export (one building, one discipline, or without furniture and equipment).";
+  }
+  return "Something went wrong while reading this IFC file.";
+}
+
 /** Let the browser repaint (so a "loading" state is visible) before a long synchronous WASM call blocks the tab. */
 function yieldToBrowser(): Promise<void> {
   return new Promise((resolve) => {
@@ -82,13 +103,14 @@ function yieldToBrowser(): Promise<void> {
 }
 
 export async function loadIfc(bytes: Uint8Array, fileName: string, options: LoadOptions = {}): Promise<LoadedIfc> {
-  const { wasmPath, coordinateToOrigin = true, onProgress } = options;
+  const { wasmPath, coordinateToOrigin = true, onProgress, yieldBetweenStages = true } = options;
+  const pause = yieldBetweenStages ? yieldToBrowser : () => Promise.resolve();
   const api = new IfcAPI();
   let modelId: number | null = null;
 
   try {
     onProgress?.("initialising");
-    await yieldToBrowser();
+    await pause();
     try {
       if (wasmPath) api.SetWasmPath(wasmPath, true); // absolute: fetched from <wasmPath>web-ifc.wasm
       await api.Init(undefined, true); // true = single-threaded build: needs no special cross-origin headers
@@ -101,12 +123,16 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     }
 
     onProgress?.("parsing");
-    await yieldToBrowser();
+    await pause();
     const parseStart = performance.now();
     try {
       modelId = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: coordinateToOrigin });
     } catch (cause) {
-      throw new IfcLoadError("This file could not be read as an IFC model. It may be corrupted or truncated.", { cause });
+      const explained = explainLoadFailure(cause);
+      throw new IfcLoadError(
+        explained.startsWith("This model is too large") ? explained : "This file could not be read as an IFC model. It may be corrupted or truncated.",
+        { cause },
+      );
     }
     const parseMs = performance.now() - parseStart;
     if (api.GetAllLines(modelId).size() === 0) {
@@ -115,7 +141,7 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     const schema = api.GetModelSchema(modelId) || "UNKNOWN";
 
     onProgress?.("geometry");
-    await yieldToBrowser();
+    await pause();
     const geometryStart = performance.now();
     const openModelId = modelId;
     const typeNameByCode = new Map<number, string>();
@@ -131,7 +157,18 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     /** Stream meshes (all drawable types, or only `types`), one merged mesh per element. */
     const streamMeshes = (types: number[] | null): ElementMesh[] => {
       const result: ElementMesh[] = [];
+      // web-ifc streams in several batches and each batch counts from zero, so its own index/total would make a progress bar jump backwards.
+      // Instead count elements streamed so far against the number of products in the file (an upper bound: storeys and the like have no
+      // geometry), which is smooth and monotonic. It never quite reaches 1; the stage ends with a jump to the next one.
+      const expected = types === null ? Math.max(1, api.GetLineIDsWithType(openModelId, IFCPRODUCT, true).size()) : 1;
+      let streamed = 0;
+      let lastReported = 0;
       const onMesh = (flatMesh: Parameters<Parameters<typeof api.StreamAllMeshes>[1]>[0]) => {
+        streamed++;
+        if (types === null && streamed - lastReported >= Math.max(1, expected / 100)) {
+          lastReported = streamed;
+          onProgress?.("geometry", Math.min(0.99, streamed / expected)); // about 100 updates over the whole stage
+        }
         const builder = new ElementGeometryBuilder();
         const placed = flatMesh.geometries;
         for (let i = 0; i < placed.size(); i++) {
@@ -180,7 +217,7 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     }
 
     onProgress?.("extracting");
-    await yieldToBrowser();
+    await pause();
     const extractStart = performance.now();
     const { building, report } = extractBuildingModel({
       reader: createWebIfcReader(api, openModelId),
@@ -202,7 +239,7 @@ export async function loadIfc(bytes: Uint8Array, fileName: string, options: Load
     };
   } catch (error) {
     if (error instanceof IfcLoadError) throw error;
-    throw new IfcLoadError("Something went wrong while reading this IFC file.", { cause: error });
+    throw new IfcLoadError(explainLoadFailure(error), { cause: error });
   } finally {
     // Always free WASM memory, success or failure.
     try {

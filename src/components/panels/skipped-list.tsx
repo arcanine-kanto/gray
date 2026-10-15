@@ -6,7 +6,7 @@ export function SkippedList({ index, info, onSelect }: { index: ReportIndex; inf
   const skipped = [...index.skipped.entries()].flatMap(([id, items]) => items.map((item) => ({ id, ...item })));
   const notApplicable = [...index.notApplicable.keys()];
   if (skipped.length === 0 && notApplicable.length === 0) return null;
-  const nameOf = (id: string) => info.get(id)?.name ?? `#${id}`;
+  const nameOf = (id: string) => info.get(id)?.label ?? `#${id}`;
   return (
     <div className="space-y-2">
       {skipped.length > 0 && (
@@ -17,7 +17,8 @@ export function SkippedList({ index, info, onSelect }: { index: ReportIndex; inf
             {skipped.map((item) => (
               <li key={`${item.id}|${item.ruleId}`}>
                 <button type="button" className="text-left underline-offset-2 hover:underline focus-visible:underline" onClick={() => onSelect(item.id)}>
-                  {item.elementName}
+                  {info.get(item.id)?.label ?? item.elementName}
+                  {info.get(item.id)?.where ? <span className="block text-xs text-muted-foreground no-underline">{info.get(item.id)?.where}</span> : null}
                 </button>
                 <span className="block text-xs text-muted-foreground">
                   {item.ruleName}: {item.reason}

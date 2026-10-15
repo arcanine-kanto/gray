@@ -11,6 +11,9 @@ function Progress({
 }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
   return (
     <ProgressPrimitive.Root
+      // LOCAL FIX to the shadcn source: `value` is passed to the Radix root too, so it exposes aria-valuenow to screen readers.
+      // (The generated component only used it for the bar's width.) Re-apply this if the component is ever regenerated with the shadcn CLI.
+      value={value}
       data-slot="progress"
       className={cn(
         "relative h-2 w-full overflow-hidden rounded-full bg-primary/20",

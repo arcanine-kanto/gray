@@ -7,7 +7,7 @@ export function ViewerEmptyState() {
       <Box className="size-12 text-muted-foreground" aria-hidden="true" />
       <h2 className="text-lg font-semibold">No model loaded</h2>
       <p className="max-w-sm text-sm text-muted-foreground">
-        Upload an IFC building model or pick a sample on the left. It will be checked against building-code rules
+        Upload an IFC building model or try the demo apartment on the left. It will be checked against building-code rules
         and any violations will be highlighted in red here.
       </p>
     </div>

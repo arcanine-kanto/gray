@@ -36,7 +36,7 @@ function declaredWidth(door: Door): number | null {
 
 export const evaluateDoorClearWidth: RuleEvaluator = (model, rawParams): RuleOutcome => {
   const params = parseDoorWidthParams(rawParams);
-  const outcome: RuleOutcome = { checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [] };
+  const outcome: RuleOutcome = { checkedElementIds: [], fallbackElementIds: [], notApplicableElementIds: [], findings: [], skipped: [], notes: [] };
 
   for (const door of model.doors) {
     const declared = declaredWidth(door);

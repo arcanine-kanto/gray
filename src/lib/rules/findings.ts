@@ -31,6 +31,8 @@ export interface ReportIndex {
   evaluated: Map<string, ElementFindings>;
   /** Elements a rule could not evaluate because data was missing, with the reason. */
   skipped: Map<string, SkippedNote[]>;
+  /** Data-quality remarks about an element (how a value was obtained, what was not trusted). */
+  notes: Map<string, (RuleNote & { message: string })[]>;
   /** Elements a rule does not apply to (e.g. a bathroom for the habitable-room rule). */
   notApplicable: Map<string, RuleNote[]>;
 }
@@ -39,6 +41,7 @@ export function indexReport(report: ComplianceReport): ReportIndex {
   const evaluated = new Map<string, ElementFindings>();
   const skipped: ReportIndex["skipped"] = new Map();
   const notApplicable: ReportIndex["notApplicable"] = new Map();
+  const notes: ReportIndex["notes"] = new Map();
 
   const entryFor = (elementId: string): ElementFindings => {
     let entry = evaluated.get(elementId);
@@ -67,7 +70,8 @@ export function indexReport(report: ComplianceReport): ReportIndex {
     for (const item of result.skipped) {
       push(skipped, item.elementId, { ruleId: result.ruleId, ruleName: result.ruleName, reason: item.reason, elementName: item.elementName });
     }
+    for (const note of result.notes) push(notes, note.elementId, { ruleId: result.ruleId, ruleName: result.ruleName, message: note.message });
     for (const elementId of result.notApplicableElementIds) push(notApplicable, elementId, { ruleId: result.ruleId, ruleName: result.ruleName });
   }
-  return { evaluated, skipped, notApplicable };
+  return { evaluated, skipped, notes, notApplicable };
 }

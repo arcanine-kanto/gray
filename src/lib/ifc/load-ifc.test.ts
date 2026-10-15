@@ -5,11 +5,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { sampleBytes } from "./__fixtures__/sample-files";
 import { computeBounds } from "./geometry";
-import { IfcLoadError, loadIfc } from "./load-ifc";
+import { explainLoadFailure, IfcLoadError, loadIfc } from "./load-ifc";
+import { collectTransferables } from "./worker-protocol";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(path.join(__dirname, "__fixtures__", name)));
-const sample = (name: string) => new Uint8Array(readFileSync(path.join(process.cwd(), "public", "samples", name)));
+const sample = sampleBytes;
 const text = (s: string) => new TextEncoder().encode(s);
 
 function size(meshes: Parameters<typeof computeBounds>[0]) {
@@ -95,5 +97,45 @@ describe("loadIfc: bad input fails with a friendly IfcLoadError", () => {
     const full = sample("duplex-apartment-ifc2x3.ifc");
     const truncated = full.slice(0, 5000);
     await expect(loadIfc(truncated, "truncated.ifc")).rejects.toBeInstanceOf(IfcLoadError);
+  });
+});
+
+describe("explainLoadFailure", () => {
+  it("turns WebAssembly memory failures into a plain message about file size", () => {
+    for (const error of [new Error("Aborted(OOM)"), new RangeError("Array buffer allocation failed"), new Error("Cannot allocate memory"), new RangeError("Invalid typed array length: 4294967296"), new Error("memory access out of bounds"), "out of memory"]) {
+      expect(explainLoadFailure(error)).toMatch(/too large for the memory available to this browser tab/);
+    }
+  });
+
+  it("gives a generic message for anything else, without leaking internals", () => {
+    expect(explainLoadFailure(new Error("TypeError: x is undefined at line 1234"))).toBe("Something went wrong while reading this IFC file.");
+    expect(explainLoadFailure(undefined)).toBe("Something went wrong while reading this IFC file.");
+  });
+});
+
+describe("worker transfer list", () => {
+  it("lists every mesh buffer exactly once, so the meshes are MOVED to the page, not copied", async () => {
+    const result = await loadIfc(sample("simple-building-architecture-ifc4.ifc"), "s.ifc");
+    const buffers = collectTransferables(result);
+    expect(buffers.length).toBe((result.meshes.length + result.spaceMeshes.length) * 2);
+    expect(new Set(buffers).size).toBe(buffers.length);
+  });
+});
+
+describe("loadIfc progress", () => {
+  it("reports each stage in order, and the geometry stage with a rising fraction", async () => {
+    const events: string[] = [];
+    const fractions: number[] = [];
+    await loadIfc(sample("duplex-apartment-ifc2x3.ifc"), "d.ifc", {
+      yieldBetweenStages: false,
+      onProgress: (stage, fraction) => {
+        if (fraction === undefined) events.push(stage);
+        else fractions.push(fraction);
+      },
+    });
+    expect(events).toEqual(["initialising", "parsing", "geometry", "extracting"]);
+    expect(fractions.length).toBeGreaterThan(5);
+    expect(fractions.every((f, i) => i === 0 || f >= fractions[i - 1])).toBe(true);
+    expect(fractions.every((f) => f >= 0 && f <= 1)).toBe(true);
   });
 });

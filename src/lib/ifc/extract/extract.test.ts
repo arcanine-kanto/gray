@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LoadedIfc } from "../load-ifc";
+import { sampleBytes } from "../__fixtures__/sample-files";
 import { loadIfc } from "../load-ifc";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(path.join(__dirname, "..", "__fixtures__", name)));
-const sample = (name: string) => new Uint8Array(readFileSync(path.join(process.cwd(), "public", "samples", name)));
+const sample = sampleBytes;
 
 const loadCache = new Map<string, Promise<LoadedIfc>>();
 const load = (name: string, bytes: () => Uint8Array) => {

@@ -4,7 +4,7 @@ import { Building2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ResultsPanel } from "@/components/panels/results-panel";
-import { RulesPanel } from "@/components/panels/rules-panel";
+import { RulesPanel, type RuleStatus } from "@/components/panels/rules-panel";
 import { SamplesPanel } from "@/components/panels/samples-panel";
 import { UploadPanel, type SelectedFile } from "@/components/panels/upload-panel";
 import { ViewerEmptyState } from "@/components/panels/viewer-empty-state";
@@ -12,10 +12,12 @@ import { ErrorState, LoadingState } from "@/components/panels/viewer-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { createDemoModel } from "@/lib/demo-model";
+import { isAbortError } from "@/lib/ifc/load-in-worker";
 import type { LoadedIfc, LoadStage } from "@/lib/ifc/load-ifc"; // type-only: web-ifc itself is imported lazily below
-import { defaultRuleDefinitions, indexReport, runRules, type ComplianceReport } from "@/lib/rules";
+import { defaultRuleDefinitions, indexReport, runRules, withRuleEnabled, withRuleParam, type ComplianceReport, type ParamValue, type RuleDefinition } from "@/lib/rules";
 import type { ViewerStatus } from "@/components/viewer/viewer-scene";
+import { indexElements } from "@/lib/element-index";
+import { violationPins } from "@/lib/violation-pins";
 
 // The viewer is client-only: three.js and WebGL need `window`, which does not exist during server rendering.
 const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
@@ -25,17 +27,25 @@ const ModelViewer = dynamic(() => import("@/components/viewer/model-viewer"), {
 
 type LoadState =
   | { status: "idle" }
-  | { status: "loading"; stage: LoadStage | "reading" }
+  | { status: "loading"; stage: LoadStage | "reading"; fraction?: number }
   | { status: "ready"; result: LoadedIfc; report: ComplianceReport }
   | { status: "error"; message: string };
 
-const STAGE_LABEL: Record<LoadStage | "reading", { label: string; percent: number }> = {
-  reading: { label: "Reading file…", percent: 10 },
-  initialising: { label: "Starting the IFC engine…", percent: 25 },
-  parsing: { label: "Parsing the IFC model…", percent: 50 },
-  geometry: { label: "Building 3D geometry…", percent: 70 },
-  extracting: { label: "Reading building data…", percent: 90 },
-};
+/** Label and bar position for each loading step. Parsing is one blocking call with no sub-progress; geometry reports how far it is. */
+function stageProgress(stage: LoadStage | "reading", fraction?: number): { label: string; percent: number } {
+  switch (stage) {
+    case "reading":
+      return { label: "Reading file…", percent: 5 };
+    case "initialising":
+      return { label: "Starting the IFC engine…", percent: 12 };
+    case "parsing":
+      return { label: "Parsing the IFC model…", percent: 20 };
+    case "geometry":
+      return { label: "Building 3D geometry…", percent: 30 + 50 * (fraction ?? 0) };
+    case "extracting":
+      return { label: "Reading building data…", percent: 90 };
+  }
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -53,19 +63,40 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function AppShell() {
   const [selected, setSelected] = useState<SelectedFile | null>(null);
   const [load, setLoad] = useState<LoadState>({ status: "idle" });
-  // The rules that run. Phase 6 lets the user edit them; for now these are the defaults from rules.config.json.
-  const [rules] = useState(defaultRuleDefinitions);
+  // The rules that run, as the user has edited them (on/off, thresholds). They start as the defaults from rules.config.json.
+  const [rules, setRules] = useState(defaultRuleDefinitions);
+  // Async loading finishes later than the click that started it, so it reads the CURRENT rules from here, not from a stale closure.
+  const rulesRef = useRef(rules);
+  const [resetNonce, setResetNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   // Each load gets a number; results of a load that was superseded (new file picked, or cleared) are ignored.
   const runId = useRef(0);
+  // The load in flight, so a new load, Clear, or Cancel can stop it for real (this terminates the worker and frees its memory).
+  const abortRef = useRef<AbortController | null>(null);
 
   /** Run the rules on a freshly loaded model. Called from event handlers, so reading the clock here is fine. */
   function check(result: LoadedIfc): LoadState {
-    return { status: "ready", result, report: runRules(result.building, rules, new Date().toISOString()) };
+    return { status: "ready", result, report: runRules(result.building, rulesRef.current, new Date().toISOString()) };
+  }
+
+  /** The user changed a rule: remember it and re-run the rules on the model that is already loaded (cheap: milliseconds). */
+  function changeRules(next: RuleDefinition[]) {
+    rulesRef.current = next;
+    setRules(next);
+    const generatedAt = new Date().toISOString();
+    setLoad((current) => (current.status === "ready" ? { ...current, report: runRules(current.result.building, next, generatedAt) } : current));
+  }
+
+  function resetRules() {
+    setResetNonce((n) => n + 1); // makes every settings field re-read its value
+    changeRules(defaultRuleDefinitions());
   }
 
   async function startLoad(file: SelectedFile) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     const id = ++runId.current;
     const isCurrent = () => id === runId.current;
     setSelected(file);
@@ -74,15 +105,17 @@ export function AppShell() {
     try {
       const buffer = await file.file.arrayBuffer();
       if (!isCurrent()) return;
-      // Imported on demand so web-ifc (and its WASM) is only ever loaded in the browser, and only when needed.
-      const { loadIfc } = await import("@/lib/ifc/load-ifc");
-      const result = await loadIfc(new Uint8Array(buffer), file.name, {
+      // Imported on demand: the IFC reader (web-ifc and its WASM) runs in a Web Worker, so the page stays responsive
+      // while a large file loads, and only ever loads when a file is chosen.
+      const { loadIfcInWorker } = await import("@/lib/ifc/load-in-worker");
+      const result = await loadIfcInWorker(buffer, file.name, {
         wasmPath: "/wasm/",
-        onProgress: (stage) => isCurrent() && setLoad({ status: "loading", stage }),
+        signal: controller.signal,
+        onProgress: (stage, fraction) => isCurrent() && setLoad({ status: "loading", stage, fraction }),
       });
       if (isCurrent()) setLoad(check(result));
     } catch (error) {
-      if (!isCurrent()) return;
+      if (!isCurrent() || isAbortError(error)) return; // cancelled or superseded: the new state was already set
       console.error(error);
       const friendly = error instanceof Error && error.name === "IfcLoadError";
       setLoad({
@@ -92,14 +125,8 @@ export function AppShell() {
     }
   }
 
-  function startDemo() {
-    runId.current++; // abandon any load in flight
-    setSelected(null);
-    setSelectedId(null);
-    setLoad(check(createDemoModel()));
-  }
-
   function clear() {
+    abortRef.current?.abort();
     runId.current++; // abandon any load in flight
     setSelected(null);
     setSelectedId(null);
@@ -112,6 +139,12 @@ export function AppShell() {
     if (elementId && options?.focus) setFocusNonce((n) => n + 1);
   }
 
+  /** What each rule found, shown beside its switch. */
+  const ruleStatuses = useMemo(() => {
+    if (load.status !== "ready") return null;
+    return new Map<string, RuleStatus>(load.report.results.map((r) => [r.ruleId, { violations: r.violations.length, error: r.error }]));
+  }, [load]);
+
   // Which elements to paint red / green. Elements missing from the map are painted as grey context.
   // null while no rule has run, so the viewer then shows the file's own colours.
   const statuses = useMemo(() => {
@@ -119,6 +152,16 @@ export function AppShell() {
     const map = new Map<string, ViewerStatus>();
     for (const [id, entry] of indexReport(load.report).evaluated) map.set(id, entry.status);
     return map;
+  }, [load]);
+
+  // Numbered markers for the violating elements: the same numbers appear on the pins in 3D and in the results table.
+  const pins = useMemo(() => {
+    if (load.status !== "ready") return [];
+    const info = indexElements(load.result.building);
+    return violationPins(load.report.violations, (id) => {
+      const item = info.get(id);
+      return item ? [item.label, item.where].filter(Boolean).join(", ") : undefined;
+    });
   }, [load]);
 
   const loading = load.status === "loading";
@@ -145,12 +188,18 @@ export function AppShell() {
                   disabled={loading}
                   onPick={(file) => void startLoad(file)}
                   onError={(message) => setLoad({ status: "error", message })}
-                  onDemo={startDemo}
                 />
               </Section>
               <Separator />
               <Section title="2. Rules">
-                <RulesPanel />
+                <RulesPanel
+                  rules={rules}
+                  statuses={ruleStatuses}
+                  resetNonce={resetNonce}
+                  onToggle={(id, enabled) => changeRules(withRuleEnabled(rules, id, enabled))}
+                  onParamChange={(id, key, value: ParamValue) => changeRules(withRuleParam(rules, id, key, value))}
+                  onReset={resetRules}
+                />
               </Section>
             </div>
           </ScrollArea>
@@ -162,12 +211,13 @@ export function AppShell() {
               meshes={load.result.meshes}
               spaceMeshes={load.result.spaceMeshes}
               statuses={statuses}
+              pins={pins}
               selectedId={selectedId}
               onSelect={select}
               focusNonce={focusNonce}
             />
           ) : load.status === "loading" ? (
-            <LoadingState {...STAGE_LABEL[load.stage]} fileName={selected?.name} />
+            <LoadingState {...stageProgress(load.stage, load.fraction)} fileName={selected?.name} onCancel={clear} />
           ) : load.status === "error" ? (
             <ErrorState message={load.message} />
           ) : (

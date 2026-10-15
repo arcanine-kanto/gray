@@ -3,6 +3,7 @@ export { defaultRuleDefinitions, parseRuleConfig, RuleConfigError } from "./conf
 export { runRules } from "./engine";
 export type {
   ComplianceReport,
+  ElementNote,
   Finding,
   ParamMeta,
   ParamValue,
@@ -18,6 +19,7 @@ export type {
   ValueSource,
   Violation,
 } from "./types";
-export { formatValue } from "./format";
+export { describeClause, formatValue, friendlyType, limitWords } from "./format";
 export { indexReport } from "./findings";
 export type { ElementFindings, ElementStatus, ReportIndex, RuleNote, SkippedNote } from "./findings";
+export { displayUnit, formatWordList, fromDisplay, isNumericKind, parseNumberInput, parseWordList, toDisplay, withRuleEnabled, withRuleParam } from "./param-editing";

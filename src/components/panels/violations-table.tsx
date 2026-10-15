@@ -1,16 +1,18 @@
 "use client";
 
 import { CircleCheck, Info, OctagonX, TriangleAlert } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatValue, type Severity, type Violation } from "@/lib/rules";
+import type { ElementInfo } from "@/lib/element-index";
+import { formatValue, limitWords, type Severity, type Violation } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 
 const SEVERITY: Record<Severity, { label: string; Icon: typeof Info; className: string }> = {
-  error: { label: "Error", Icon: OctagonX, className: "text-red-700 dark:text-red-400" },
-  warning: { label: "Warning", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
-  info: { label: "Info", Icon: Info, className: "text-blue-700 dark:text-blue-400" },
+  error: { label: "Must fix", Icon: OctagonX, className: "text-red-700 dark:text-red-400" },
+  warning: { label: "Should fix", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
+  info: { label: "For information", Icon: Info, className: "text-blue-700 dark:text-blue-400" },
 };
 
 /** Severity is an icon AND a word (never colour alone). */
@@ -27,7 +29,7 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 export function SourceBadge({ source }: { source: Violation["valueSource"] }) {
   return source === "ifc" ? (
     <Badge variant="secondary" title="The value is written in the IFC file">
-      IFC
+      From file
     </Badge>
   ) : (
     <Badge variant="outline" title="The IFC file has no value; it was estimated from the 3D geometry">
@@ -36,13 +38,12 @@ export function SourceBadge({ source }: { source: Violation["valueSource"] }) {
   );
 }
 
-function Row({ violation, selected, onSelect }: { violation: Violation; selected: boolean; onSelect: (elementId: string) => void }) {
+function Row({ violation, number, info, selected, onSelect }: { violation: Violation; number: number | undefined; info: ElementInfo | undefined; selected: boolean; onSelect: (elementId: string) => void }) {
   const rowRef = useRef<HTMLTableRowElement>(null);
   // When the element is picked in the 3D view, bring its row into sight.
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-  const limit = violation.comparison === "min" ? "≥" : "≤";
   return (
     <TableRow ref={rowRef} data-state={selected ? "selected" : undefined}>
       <TableCell className="whitespace-normal">
@@ -52,7 +53,20 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
           aria-pressed={selected}
           className="block w-full rounded-sm text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
-          <span className="block text-sm font-medium break-words">{violation.elementName}</span>
+          <span className="flex items-start gap-2">
+            {number !== undefined && (
+              // The same number is on the pin in the 3D view.
+              <span title="Same number as the pin in the 3D view" className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold text-white">
+                {number}
+              </span>
+            )}
+            <span className="min-w-0">
+              <span className="block text-sm font-medium break-words" title={`Name in the model: ${violation.elementName}`}>
+                {info?.label ?? violation.elementName}
+              </span>
+              {info?.where && <span className="block text-xs break-words text-muted-foreground">{info.where}</span>}
+            </span>
+          </span>
           <span className="block text-xs text-muted-foreground">{violation.ruleName}</span>
           <SeverityLabel severity={violation.severity} />
         </button>
@@ -60,7 +74,7 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
       <TableCell className="text-right whitespace-normal">
         <span className="block text-sm font-medium tabular-nums">{formatValue(violation.measured, violation.unit)}</span>
         <span className="block text-xs text-muted-foreground tabular-nums">
-          needs {limit} {formatValue(violation.required, violation.unit)}
+          needs {limitWords(violation.comparison)} <span className="whitespace-nowrap">{formatValue(violation.required, violation.unit)}</span>
         </span>
         <SourceBadge source={violation.valueSource} />
       </TableCell>
@@ -68,8 +82,12 @@ function Row({ violation, selected, onSelect }: { violation: Violation; selected
   );
 }
 
+/** Rows drawn at first. A model can have thousands of violations; thousands of table rows would make the page slow for no benefit. */
+const INITIAL_ROWS = 100;
+const MORE_ROWS = 400;
+
 /** The violations, one row each. Selecting a row selects the element (and the parent flies the camera to it). */
-export function ViolationsTable({ violations, selectedId, onSelect }: { violations: readonly Violation[]; selectedId: string | null; onSelect: (elementId: string) => void }) {
+export function ViolationsTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
   if (violations.length === 0) {
     return (
       <div className="flex items-start gap-2 rounded-md border p-3 text-sm" role="status">
@@ -78,19 +96,34 @@ export function ViolationsTable({ violations, selectedId, onSelect }: { violatio
       </div>
     );
   }
+  return <PagedTable violations={violations} numbers={numbers} info={info} selectedId={selectedId} onSelect={onSelect} />;
+}
+
+function PagedTable({ violations, numbers, info, selectedId, onSelect }: { violations: readonly Violation[]; numbers: ReadonlyMap<string, number>; info: ReadonlyMap<string, ElementInfo>; selectedId: string | null; onSelect: (elementId: string) => void }) {
+  const [shown, setShown] = useState(INITIAL_ROWS);
+  // A selected element must be visible in the table even if it is further down than the rows drawn so far.
+  const selectedIndex = selectedId === null ? -1 : violations.findIndex((v) => v.elementId === selectedId);
+  const visible = Math.max(shown, selectedIndex + 1);
   return (
+    <div className="space-y-2">
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Element / rule</TableHead>
-          <TableHead className="text-right">Measured / required</TableHead>
+          <TableHead>What failed</TableHead>
+          <TableHead className="text-right">Found / needed</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {violations.map((violation, index) => (
-          <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} selected={violation.elementId === selectedId} onSelect={onSelect} />
+        {violations.slice(0, visible).map((violation, index) => (
+          <Row key={`${violation.ruleId}|${violation.elementId}|${index}`} violation={violation} number={numbers.get(violation.elementId)} info={info.get(violation.elementId)} selected={violation.elementId === selectedId} onSelect={onSelect} />
         ))}
       </TableBody>
     </Table>
+      {visible < violations.length && (
+        <Button variant="outline" size="sm" className="w-full" onClick={() => setShown(visible + MORE_ROWS)}>
+          Showing {visible} of {violations.length}: show {Math.min(MORE_ROWS, violations.length - visible)} more
+        </Button>
+      )}
+    </div>
   );
 }

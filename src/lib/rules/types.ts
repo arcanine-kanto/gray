@@ -25,7 +25,8 @@ export type RuleParams = Record<string, ParamValue>;
 export interface ParamMeta {
   key: string;
   label: string;
-  kind: Unit | "boolean" | "text-list";
+  /** "number" is a plain number (a factor, a tolerance); "ratio" is shown as a percentage. */
+  kind: Unit | "number" | "boolean" | "text-list";
   min?: number;
   max?: number;
   step?: number;
@@ -89,6 +90,13 @@ export interface SkippedElement {
   reason: string;
 }
 
+/** A remark about one element that is not a violation: how a value was obtained, or why some data was not trusted. */
+export interface ElementNote {
+  elementId: string;
+  elementName: string;
+  message: string;
+}
+
 /** What an evaluator returns. */
 export interface RuleOutcome {
   /** Every element that WAS evaluated, passing or failing. Drives the green highlight. */
@@ -99,6 +107,8 @@ export interface RuleOutcome {
   notApplicableElementIds: string[];
   findings: Finding[];
   skipped: SkippedElement[];
+  /** Data-quality remarks, shown in the element's details (e.g. "declared RiserHeight contradicts the geometry"). */
+  notes: ElementNote[];
 }
 
 /** The CODE half of a rule. Pure: the same inputs always give the same outputs, and it touches no globals. */
@@ -112,6 +122,7 @@ export interface RuleResult {
   notApplicableElementIds: string[];
   violations: Violation[];
   skipped: SkippedElement[];
+  notes: ElementNote[];
   /** Set when the rule could not run at all (bad parameter, unknown evaluator, unexpected failure). Other rules still ran. */
   error: string | null;
 }

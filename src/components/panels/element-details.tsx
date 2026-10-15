@@ -2,8 +2,8 @@ import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ElementInfo } from "@/lib/element-index";
-import { formatValue, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
-import { SeverityLabel, SourceBadge } from "./violations-table";
+import { describeClause, formatValue, friendlyType, limitWords, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
+import { SeverityLabel } from "./violations-table";
 
 interface ElementDetailsProps {
   elementId: string;
@@ -14,21 +14,23 @@ interface ElementDetailsProps {
   findings: ElementFindings | undefined;
   skipped: SkippedNote[];
   notApplicable: RuleNote[];
+  /** Data-quality remarks from the rules (how a value was obtained, what was not trusted). */
+  notes: (RuleNote & { message: string })[];
   onClear: () => void;
 }
 
 /** Everything the rules say about one selected element: what was measured, what is required, which clause, and where the number came from. */
-export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, onClear }: ElementDetailsProps) {
-  const title = info?.name ?? `${meshType ?? "Element"} #${elementId}`;
-  const nothing = !findings && skipped.length === 0 && notApplicable.length === 0;
+export function ElementDetails({ elementId, info, meshType, findings, skipped, notApplicable, notes, onClear }: ElementDetailsProps) {
+  const type = info?.ifcType ?? meshType;
+  const title = info?.label ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
+  const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
     <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold break-words">{title}</h3>
           <p className="text-xs text-muted-foreground">
-            {info?.ifcType ?? meshType ?? "Unknown type"}
-            {info?.storeyName ? ` · ${info.storeyName}` : ""}
+            {[type ? friendlyType(type) : "Unknown type", info?.where].filter(Boolean).join(" · ")}
           </p>
         </div>
         <Button variant="ghost" size="icon" aria-label="Clear selection" onClick={onClear} className="size-7 shrink-0">
@@ -36,27 +38,39 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </Button>
       </header>
 
-      {info && info.ifcGlobalId && (
-        <p className="text-xs break-all text-muted-foreground">
-          GlobalId: <span className="font-mono">{info.ifcGlobalId}</span>
+      {info && (info.name !== info.label || info.ifcGlobalId) && (
+        <p className="space-y-0.5 text-xs break-all text-muted-foreground">
+          {info.name !== info.label && (
+            <span className="block">
+              Name in the model: <span className="font-mono">{info.name}</span>
+            </span>
+          )}
+          {info.ifcGlobalId && (
+            <span className="block">
+              GlobalId: <span className="font-mono">{info.ifcGlobalId}</span>
+            </span>
+          )}
         </p>
       )}
 
-      {findings?.violations.map((violation) => (
-        <div key={violation.ruleId} className="space-y-1 rounded-md border border-red-600/30 bg-red-600/5 p-2">
+      {findings?.violations.map((violation, index) => (
+        <div key={`${violation.ruleId}|${index}`} className="space-y-1 rounded-md border border-red-600/30 bg-red-600/5 p-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium">{violation.ruleName}</span>
             <SeverityLabel severity={violation.severity} />
           </div>
           <p className="text-sm tabular-nums">
-            Measured <strong>{formatValue(violation.measured, violation.unit)}</strong>, needs {violation.comparison === "min" ? "at least" : "at most"}{" "}
-            <strong>{formatValue(violation.required, violation.unit)}</strong>
+            Found <strong>{formatValue(violation.measured, violation.unit)}</strong>. Needs {limitWords(violation.comparison)}{" "}
+            <strong>{formatValue(violation.required, violation.unit)}</strong>.
           </p>
-          <p className="text-sm">{violation.message}</p>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <SourceBadge source={violation.valueSource} />
-            <span>Clause: {violation.clauseRef}</span>
+          <p className="text-xs text-muted-foreground">
+            {violation.valueSource === "ifc" ? "Value is written in the IFC file." : "Estimated from the 3D model, not read from the IFC file."}
           </p>
+          <p className="text-xs text-muted-foreground">Code reference: {describeClause(violation.clauseRef).text}</p>
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">More detail</summary>
+            <p className="pt-1">{violation.message}</p>
+          </details>
         </div>
       ))}
 
@@ -66,8 +80,14 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </p>
       ))}
       {findings?.estimated && (
-        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D geometry, because the IFC file does not declare it.</p>
+        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D model, because the IFC file has no usable value for it.</p>
       )}
+
+      {notes.map((note, index) => (
+        <p key={`${note.ruleId}|${index}`} className="rounded-md border border-amber-600/30 bg-amber-600/5 p-2 text-sm">
+          <Badge variant="outline">Note</Badge> {note.message}
+        </p>
+      ))}
 
       {skipped.map((item) => (
         <p key={item.ruleId} className="text-sm">

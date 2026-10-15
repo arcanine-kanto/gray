@@ -53,8 +53,10 @@ describe("runRules on the deliberately non-compliant fixture", () => {
   it("summarises the run", () => {
     expect(report.modelFileName).toBe("non-compliant-mock-house.ifc");
     expect(report.generatedAt).toBe(NOW);
-    expect(report.summary).toEqual({ rulesRun: 2, rulesWithErrors: 0, elementsChecked: 5 + 5, violations: 4, skipped: 2, notApplicable: 2 });
-    expect(report.violations).toHaveLength(4);
+    // distinct elements checked: 5 doors + 8 rooms + 1 stair flight. 9 violations (door 2, room area 2, ceiling 1, stair 2, window share 2).
+    // skipped: store door, unnamed room (area rule), unnamed room (window rule). not applicable: kitchen + bathroom, for each of the two rules that classify rooms.
+    expect(report.summary).toEqual({ rulesRun: 5, rulesWithErrors: 0, elementsChecked: 14, violations: 9, skipped: 3, notApplicable: 4 });
+    expect(report.violations).toHaveLength(9);
   });
 
   it("accounts for every door and every room exactly once", () => {
@@ -71,7 +73,43 @@ describe("runRules on the compliant fixture", () => {
     const report = runRules(compliantModel(), defaultRuleDefinitions(), NOW);
     expect(report.violations).toEqual([]);
     expect(report.summary).toMatchObject({ violations: 0, skipped: 0, rulesWithErrors: 0 });
-    expect(report.summary.elementsChecked).toBe(2 + 2); // 2 doors + 2 habitable rooms (the kitchen is not applicable)
+    expect(report.summary.elementsChecked).toBe(6); // 2 doors + 3 rooms (living, bedroom, kitchen: all have a height) + 1 stair flight
+  });
+});
+
+describe("the three later rules on the non-compliant fixture", () => {
+  const report = runRules(nonCompliantModel(), defaultRuleDefinitions(), NOW);
+  const result = (id: string) => report.results.find((r) => r.ruleId === id)!;
+
+  it("ceiling height: exactly the planted defect, with fallbacks marked", () => {
+    const e = NON_COMPLIANT_EXPECTATIONS.minCeilingHeight;
+    const r = result("min-ceiling-height");
+    expect(ids(r.violations)).toEqual([...e.violations]);
+    expect([...r.checkedElementIds].sort()).toEqual([...e.violations, ...e.passes].sort());
+    expect([...r.fallbackElementIds].sort()).toEqual([...e.geometryFallback]);
+  });
+
+  it("stairs: riser too high AND tread too shallow, both reported for the one flight", () => {
+    const r = result("stair-riser-tread");
+    expect(ids(r.violations)).toEqual([...NON_COMPLIANT_EXPECTATIONS.stairRiserTread.violations]);
+    expect(r.violations.find((v) => v.comparison === "max")).toMatchObject({ measured: 220, required: 190, valueSource: "ifc" });
+    expect(r.violations.find((v) => v.comparison === "min")).toMatchObject({ measured: 200, required: 250, valueSource: "ifc" });
+    expect(r.notes).toEqual([]); // declared values agree with the geometry: nothing to remark
+  });
+
+  it("window share: exactly the planted defects, including the room found only by position", () => {
+    const e = NON_COMPLIANT_EXPECTATIONS.windowFloorAreaRatio;
+    const r = result("window-floor-area-ratio");
+    expect(ids(r.violations)).toEqual([...e.violations]);
+    expect([...r.checkedElementIds].sort()).toEqual([...e.violations, ...e.passes].sort());
+    expect(r.skipped.map((s) => s.elementId)).toEqual([...e.skipped]);
+    expect([...r.notApplicableElementIds].sort()).toEqual([...e.notApplicable]);
+    expect([...r.fallbackElementIds].sort()).toEqual([...e.geometryFallback]);
+    const bedroom2 = r.violations.find((v) => v.elementId === "12")!;
+    expect(bedroom2.measured).toBeCloseTo(0.36 / 7, 6);
+    expect(bedroom2.required).toBe(0.1);
+    expect(bedroom2.valueSource).toBe("ifc"); // everything declared and linked by the IFC
+    expect(r.violations.find((v) => v.elementId === "13")!.valueSource).toBe("geometry");
   });
 });
 
@@ -97,8 +135,8 @@ describe("enabling, ordering and severity", () => {
     const rules = defaultRuleDefinitions().reverse();
     rules.find((r) => r.id === "door-clear-width")!.enabled = false;
     const report = runRules(nonCompliantModel(), rules, NOW);
-    expect(report.results.map((r) => r.ruleId)).toEqual(["habitable-room-min-area"]);
-    expect(report.summary.rulesRun).toBe(1);
+    expect(report.results.map((r) => r.ruleId)).toEqual(["window-floor-area-ratio", "stair-riser-tread", "min-ceiling-height", "habitable-room-min-area"]);
+    expect(report.summary.rulesRun).toBe(4);
   });
 
   it("with every rule off, the report is empty but valid", () => {

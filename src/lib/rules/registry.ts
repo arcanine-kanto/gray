@@ -4,11 +4,17 @@
  */
 import { evaluateDoorClearWidth } from "./evaluators/door-clear-width";
 import { evaluateHabitableRoomMinArea } from "./evaluators/habitable-room-min-area";
+import { evaluateMinCeilingHeight } from "./evaluators/min-ceiling-height";
+import { evaluateStairRiserTread } from "./evaluators/stair-riser-tread";
+import { evaluateWindowFloorAreaRatio } from "./evaluators/window-floor-area-ratio";
 import type { RuleEvaluator } from "./types";
 
 const EVALUATORS: Readonly<Record<string, RuleEvaluator>> = {
   "door-clear-width": evaluateDoorClearWidth,
   "habitable-room-min-area": evaluateHabitableRoomMinArea,
+  "min-ceiling-height": evaluateMinCeilingHeight,
+  "stair-riser-tread": evaluateStairRiserTread,
+  "window-floor-area-ratio": evaluateWindowFloorAreaRatio,
 };
 
 export function getEvaluator(evaluatorId: string): RuleEvaluator | null {

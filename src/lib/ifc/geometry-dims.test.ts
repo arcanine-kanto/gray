@@ -77,3 +77,82 @@ describe("computeMeshMetrics", () => {
     expect(computeMeshMetrics({ positions: new Float32Array(0), indices: new Uint32Array(0) })).toBeNull();
   });
 });
+
+describe("computeMeshMetrics: the fast path gives the same answer as a brute-force reference", () => {
+  /** Reference: smallest enclosing rectangle by trying every pair of points as an edge direction, with no de-duplication or filtering. */
+  function bruteForce(points: [number, number][]): { long: number; short: number } {
+    let best = { area: Infinity, long: 0, short: 0 };
+    for (let i = 0; i < points.length; i++) {
+      for (let j = i + 1; j < points.length; j++) {
+        const dx = points[j][0] - points[i][0], dy = points[j][1] - points[i][1];
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-9) continue;
+        const ux = dx / len, uy = dy / len;
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (const [x, y] of points) {
+          const u = x * ux + y * uy, v = -x * uy + y * ux;
+          minU = Math.min(minU, u); maxU = Math.max(maxU, u); minV = Math.min(minV, v); maxV = Math.max(maxV, v);
+        }
+        const a = maxU - minU, b = maxV - minV;
+        if (a * b < best.area) best = { area: a * b, long: Math.max(a, b), short: Math.min(a, b) };
+      }
+    }
+    return best;
+  }
+
+  /** A small deterministic pseudo-random generator, so a failure can be reproduced. */
+  const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+
+  it("matches on random convex-ish shapes with MANY interior points (the case the filter is built for)", () => {
+    const random = rng(42);
+    for (let trial = 0; trial < 25; trial++) {
+      const n = 80 + Math.floor(random() * 120);
+      const angle = random() * Math.PI;
+      const a = 500 + random() * 4000, b = 200 + random() * 2000;
+      const pts: [number, number][] = [];
+      for (let i = 0; i < n; i++) {
+        const t = random() * Math.PI * 2, r = Math.sqrt(random()); // uniform inside an ellipse
+        const x = Math.cos(t) * a * r, y = Math.sin(t) * b * r;
+        pts.push([x * Math.cos(angle) - y * Math.sin(angle) + 10000, x * Math.sin(angle) + y * Math.cos(angle) - 5000]);
+      }
+      const positions = new Float32Array(pts.flatMap(([x, y]) => [x, y, 0, x, y, 100]));
+      const indices = new Uint32Array(positions.length / 3);
+      for (let i = 0; i < indices.length; i++) indices[i] = i;
+      const fast = computeMeshMetrics({ positions, indices })!;
+      // reference on the same float32-rounded points
+      const ref = bruteForce(pts.map(([x, y]) => [Math.fround(x), Math.fround(y)]));
+      expect(fast.dims.widthMm).toBeCloseTo(ref.long, 0);
+      expect(fast.dims.depthMm).toBeCloseTo(ref.short, 0);
+    }
+  });
+
+  it("matches on a regular polygon (many points ON the hull) and on duplicated vertices", () => {
+    const pts: [number, number][] = Array.from({ length: 120 }, (_, i) => [Math.cos((i / 120) * Math.PI * 2) * 1500, Math.sin((i / 120) * Math.PI * 2) * 1500]);
+    const doubled = [...pts, ...pts, ...pts]; // each corner three times, as web-ifc does
+    const positions = new Float32Array(doubled.flatMap(([x, y]) => [x, y, 0]));
+    const indices = new Uint32Array(doubled.length).map((_, i) => i);
+    const fast = computeMeshMetrics({ positions, indices })!;
+    const ref = bruteForce(pts.map(([x, y]) => [Math.fround(x), Math.fround(y)]));
+    expect(fast.dims.widthMm).toBeCloseTo(ref.long, 0);
+    expect(fast.dims.depthMm).toBeCloseTo(ref.short, 0);
+    // A 120-sided polygon inscribed in a circle of radius 1500 mm is a hair narrower than the circle's 3000 mm (2998.97 mm).
+    expect(fast.dims.widthMm).toBeGreaterThan(2998);
+    expect(fast.dims.widthMm).toBeLessThan(3000);
+  });
+
+  it("an enormous element (wider than the hash range) still measures correctly", () => {
+    const w = 8_000_000; // 8 km in mm: beyond the 6.7 km hash span, so de-duplication is skipped for it
+    const positions = new Float32Array([0, 0, 0, w, 0, 0, w, 1000, 0, 0, 1000, 0]);
+    const m = computeMeshMetrics({ positions, indices: new Uint32Array([0, 1, 2, 0, 2, 3]) })!;
+    expect(m.dims.widthMm).toBeCloseTo(w, -1);
+    expect(m.dims.depthMm).toBeCloseTo(1000, 0);
+  });
+
+  it("is fast on one big complex element (200,000 vertices)", () => {
+    const n = 200000, positions = new Float32Array(n * 3), indices = new Uint32Array(n);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 * 50; positions[i * 3] = Math.cos(a) * (1000 + (i % 97)); positions[i * 3 + 1] = Math.sin(a) * (1000 + (i % 89)); positions[i * 3 + 2] = (i % 13) * 10; indices[i] = i; }
+    const start = performance.now();
+    computeMeshMetrics({ positions, indices });
+    expect(performance.now() - start).toBeLessThan(250); // about 100 ms now (worst case: a ring of distinct points); it was 377 ms before the optimisation
+  });
+});
