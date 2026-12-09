@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const SEVERITY: Record<Severity, { label: string; Icon: typeof Info; className: string }> = {
   error: { label: "Must fix", Icon: OctagonX, className: "text-red-700 dark:text-red-400" },
-  warning: { label: "Should fix", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
+  warning: { label: "Review", Icon: TriangleAlert, className: "text-amber-700 dark:text-amber-400" },
   info: { label: "For information", Icon: Info, className: "text-blue-700 dark:text-blue-400" },
 };
 

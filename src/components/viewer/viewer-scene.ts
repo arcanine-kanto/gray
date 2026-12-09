@@ -32,6 +32,13 @@ const MM_TO_M = 0.001;
 
 export type ViewerStatus = "fail" | "pass";
 export type ViewMode = "design" | "compliance";
+export type CameraView = "3d" | "top" | "front";
+
+const VIEW_DIRECTIONS: Record<CameraView, THREE.Vector3> = {
+  "3d": new THREE.Vector3(1, 0.75, 1),
+  top: new THREE.Vector3(0, 1, 0.001),
+  front: new THREE.Vector3(0, 0, 1),
+};
 
 /** A numbered marker floating on an element that has a violation. */
 export interface ViewerPin {
@@ -43,6 +50,7 @@ export interface ViewerPin {
 export interface ViewerCallbacks {
   /** Called when the user clicks the canvas: an element id, or null for empty space. */
   onPick?: (elementId: string | null) => void;
+  onPickPin?: (elementId: string) => void;
   /** The browser took the GPU context away (a driver reset, too many tabs...). Three.js can recover when it is given back. */
   onContextLost?: () => void;
   onContextRestored?: () => void;
@@ -148,12 +156,13 @@ export class ViewerScene {
   private readonly occlusionRaycaster = new THREE.Raycaster();
   private sectionFraction = 1;
   private modelHeightRange: [number, number] = [0, 0]; // world Y of the model's lowest and highest point (metres)
+  private showRooms = false;
 
   private statuses: ReadonlyMap<string, ViewerStatus> | null = null;
   private selectedIndex = -1;
   private disposed = false;
   private frameRequested = false;
-  private pointerDown: { x: number; y: number; time: number } | null = null;
+  private pointerDown: { id: number; x: number; y: number; time: number } | null = null;
 
   /** Throws if WebGL is unavailable: the caller shows a friendly message. */
   constructor(
@@ -196,6 +205,7 @@ export class ViewerScene {
       context: glass(GREY, 0.16), // everything no rule evaluated: visible but out of the way
       spaceFail: glass(RED, 0.45),
       spacePass: glass(GREEN, 0.3),
+      spaceContext: glass(0x38bdf8, 0.25),
       // Selected: same hue, but glowing (emissive) and fully opaque.
       selectedFail: this.glowing(RED),
       selectedPass: this.glowing(GREEN),
@@ -209,6 +219,7 @@ export class ViewerScene {
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointerdown", this.handlePointerDown);
     canvas.addEventListener("pointerup", this.handlePointerUp);
+    canvas.addEventListener("pointercancel", this.clearPointer);
     canvas.addEventListener("webglcontextlost", this.handleContextLost);
     canvas.addEventListener("webglcontextrestored", this.handleContextRestored);
 
@@ -233,12 +244,18 @@ export class ViewerScene {
     this.prepareStage();
     this.setSectionFraction(1);
     this.refreshAppearance();
-    this.fitToModel();
+    this.fitToModel("3d");
   }
 
   setViewMode(mode: ViewMode): void {
     if (mode === this.viewMode) return;
     this.viewMode = mode;
+    this.refreshAppearance();
+  }
+
+  setShowRooms(show: boolean): void {
+    if (show === this.showRooms) return;
+    this.showRooms = show;
     this.refreshAppearance();
   }
 
@@ -270,12 +287,12 @@ export class ViewerScene {
       element.type = "button";
       element.textContent = String(pin.number);
       element.title = pin.label;
-      element.setAttribute("aria-label", `Violation ${pin.label}. Select this element.`);
+      element.setAttribute("aria-label", `Finding ${pin.label}. Locate this element.`);
       element.dataset.pin = pin.elementId;
       element.style.cssText =
         "position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;min-width:22px;height:22px;padding:0 5px;border-radius:11px;" +
         "background:#dc2626;color:#fff;font:600 12px/22px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)";
-      element.addEventListener("click", () => this.callbacks.onPick?.(pin.elementId));
+      element.addEventListener("click", () => this.callbacks.onPickPin?.(pin.elementId));
       layer.appendChild(element);
       this.pinViews.push({ pin, element, occluded: false, world });
     }
@@ -357,7 +374,7 @@ export class ViewerScene {
   }
 
   /** Move the camera so the whole model is in view, looking at its centre. */
-  fitToModel(): void {
+  fitToModel(view?: CameraView): void {
     // Only drawable elements frame the view: room volumes sit inside them, so they would not change the result anyway.
     const box = new THREE.Box3();
     for (const entry of this.entries) if (!entry.isSpace) box.union(entry.bounds);
@@ -370,8 +387,9 @@ export class ViewerScene {
     const halfHorizontal = Math.atan(Math.tan(halfVertical) * this.camera.aspect);
     const distance = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * 1.05;
 
-    // A pleasant 3/4 view from above, looking at the centre.
-    const direction = new THREE.Vector3(1, 0.75, 1).normalize();
+    const direction = view ? VIEW_DIRECTIONS[view].clone() : this.camera.position.clone().sub(this.controls.target);
+    if (direction.lengthSq() < 1e-9) direction.copy(VIEW_DIRECTIONS["3d"]);
+    direction.normalize();
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = radius / 500;
     this.camera.far = distance + radius * 20;
@@ -379,6 +397,14 @@ export class ViewerScene {
     this.controls.target.copy(sphere.center);
     this.controls.maxDistance = distance * 10;
     this.controls.update(); // fires "change" -> render
+    this.requestRender();
+  }
+
+  zoom(factor: number): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const distance = THREE.MathUtils.clamp(offset.length() * factor, this.camera.near * 2, this.controls.maxDistance);
+    this.camera.position.copy(this.controls.target).add(offset.setLength(distance));
+    this.controls.update();
     this.requestRender();
   }
 
@@ -391,6 +417,7 @@ export class ViewerScene {
     const canvas = this.renderer.domElement;
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
+    canvas.removeEventListener("pointercancel", this.clearPointer);
     canvas.removeEventListener("webglcontextlost", this.handleContextLost);
     canvas.removeEventListener("webglcontextrestored", this.handleContextRestored);
     this.clearModel();
@@ -422,31 +449,31 @@ export class ViewerScene {
   private batchKeyOf(index: number): BatchKey | null {
     const entry = this.entries[index];
     const selected = index === this.selectedIndex;
-    if (this.statuses === null) {
-      // No check yet: the file's own colours. Room volumes would fill the building, so they stay hidden.
-      return entry.isSpace ? null : `ifc:${entry.mesh.color.join(",")}`;
+    const status = this.statuses?.get(entry.id);
+    if (entry.isSpace) {
+      if (status === "fail") return "spaceFail";
+      if (status === "pass" && (selected || this.viewMode === "compliance")) return "spacePass";
+      return this.showRooms || selected ? "spaceContext" : null;
     }
-    const status = this.statuses.get(entry.id);
+    if (this.statuses === null) {
+      return `ifc:${entry.mesh.color.join(",")}`;
+    }
     if (status === undefined) {
-      // Not evaluated by any rule: a room volume is hidden (unless selected). Other elements: their own colours in the design view, faint context otherwise.
-      if (entry.isSpace) return selected ? "selectedContext" : null;
       if (this.viewMode === "design") return `ifc:${entry.mesh.color.join(",")}`;
       return selected ? "selectedContext" : "context";
     }
     if (this.viewMode === "design") {
       // The design as modelled; only flaws are coloured. A passing element keeps its own colour (a selection shows as an outline).
-      if (entry.isSpace) return status === "fail" ? "spaceFail" : selected ? "spacePass" : null;
       if (status === "fail") return selected ? "selectedFail" : "fail";
       return `ifc:${entry.mesh.color.join(",")}`;
     }
-    if (entry.isSpace) return status === "fail" ? "spaceFail" : "spacePass"; // selection shows as an outline
     if (selected) return status === "fail" ? "selectedFail" : "selectedPass";
     return status;
   }
 
   private priorityOf(key: BatchKey): 0 | 1 | 2 {
     if (key === "fail" || key === "pass" || key === "selectedFail" || key === "selectedPass" || key.startsWith("ifc:")) return 0;
-    if (key === "spaceFail" || key === "spacePass") return 1;
+    if (key === "spaceFail" || key === "spacePass" || key === "spaceContext") return 1;
     return 2;
   }
 
@@ -694,13 +721,17 @@ export class ViewerScene {
   // ---- picking ------------------------------------------------------------------------------------------------
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
-    this.pointerDown = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    this.pointerDown = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+      : null;
   };
+
+  private readonly clearPointer = (): void => { this.pointerDown = null; };
 
   private readonly handlePointerUp = (event: PointerEvent): void => {
     const down = this.pointerDown;
     this.pointerDown = null;
-    if (!down) return;
+    if (!down || event.pointerId !== down.id) return;
     const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
     if (moved > CLICK_MAX_MOVE_PX || event.timeStamp - down.time > CLICK_MAX_MS) return; // that was an orbit/pan drag
     this.callbacks.onPick?.(this.pick(event.clientX, event.clientY));
@@ -720,7 +751,8 @@ export class ViewerScene {
     this.raycaster.setFromCamera(new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), this.camera);
     this.modelGroup.updateMatrixWorld(true);
     const all = [...this.batches.values()];
-    for (const priority of [0, 1, 2] as const) {
+    const priorities = this.showRooms ? [1, 0, 2] : [0, 1, 2];
+    for (const priority of priorities) {
       const candidates = all.filter((batch) => batch.priority === priority);
       const hit = this.raycaster
         .intersectObjects(

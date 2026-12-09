@@ -10,6 +10,8 @@ import { ParamField } from "./param-field";
 
 export interface RuleStatus {
   violations: number;
+  checked: number;
+  skipped: number;
   error: string | null;
   /** The rule could not run until a value is entered under Project details. */
   needsProjectDetails: boolean;
@@ -37,7 +39,7 @@ export function RulesPanel({ rules, statuses, resetNonce, onToggle, onParamChang
   return (
     <div className="space-y-4">
       {GROUPS.map((group) => {
-        const members = rules.filter((rule) => (rule.category === "planning") === group.plot);
+        const members = rules.filter((rule) => rule.verified && (rule.category === "planning") === group.plot);
         if (members.length === 0) return null;
         return (
           <section key={group.title} aria-label={group.title} className="space-y-2">
@@ -49,6 +51,12 @@ export function RulesPanel({ rules, statuses, resetNonce, onToggle, onParamChang
           </section>
         );
       })}
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-sm font-medium">Optional checks with placeholder limits</summary>
+        <p className="text-xs text-muted-foreground">Enable these for custom screening after checking the limits for your project.</p>
+        <RuleList rules={rules.filter((rule) => !rule.verified)} statuses={statuses} resetNonce={resetNonce}
+          onToggle={onToggle} onParamChange={onParamChange} />
+      </details>
       <Button variant="outline" size="sm" className="w-full" onClick={onReset}>
         <RotateCcw className="size-4" aria-hidden="true" />
         Reset all rules to defaults
@@ -71,7 +79,7 @@ function RuleList({ rules, statuses, resetNonce, onToggle, onParamChange }: Omit
                   {rule.name}
                 </Label>
                 <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  {!rule.verified && <Badge variant="outline">Placeholder</Badge>}
+                  <Badge variant="outline">{rule.verified ? "UDCPR · Jan 2025" : "Placeholder"}</Badge>
                   {!rule.enabled ? (
                     <span>Off</span>
                   ) : status?.error ? (
@@ -80,7 +88,8 @@ function RuleList({ rules, statuses, resetNonce, onToggle, onParamChange }: Omit
                     <span>Needs project details</span>
                   ) : status ? (
                     <span>
-                      {status.violations} violation{status.violations === 1 ? "" : "s"}
+                      {status.checked} checked · {status.violations} finding{status.violations === 1 ? "" : "s"}
+                      {status.skipped > 0 && ` · ${status.skipped} need review`}
                     </span>
                   ) : null}
                 </p>
@@ -92,7 +101,7 @@ function RuleList({ rules, statuses, resetNonce, onToggle, onParamChange }: Omit
               <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Settings</summary>
               <div className="mt-3 space-y-4">
                 <p className="text-xs text-muted-foreground">{rule.description}</p>
-                {rule.paramMeta.map((meta) => (
+                {!rule.verified && rule.paramMeta.map((meta) => (
                   <ParamField
                     key={`${rule.id}|${meta.key}|${resetNonce}`}
                     meta={meta}

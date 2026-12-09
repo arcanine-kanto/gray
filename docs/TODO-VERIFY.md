@@ -1,16 +1,11 @@
 # TODO: verify against the official regulation
 
-**Nothing in `rules.config.json` has been checked against UDCPR 2020 (Maharashtra) or NBC 2016.** Every number below is a
-round PLACEHOLDER chosen so the software can be built and tested; none was taken from the regulation. Every clause reference is the
-text `TODO: verify against ...`. Every rule has `"verified": false`.
+This checklist covers the eight original configurable checks, which are switched off by default.
+Their limits and applicability still need review. The Chapter 9 rules whose limits were checked against
+the 30 January 2025 UDCPR compilation are documented in [RULES.md](RULES.md#udcpr-rules).
 
-For each row: find the clause in the official text, then fill in the clause number and the real value. Greater Mumbai (DCPR 2034) is out of scope.
-
-## How to close an item
-
-1. Open `src/lib/rules/rules.config.json`.
-2. Replace `clauseRef` with the real clause reference, set the parameter to the real value, and set `"verified": true` once **all** items of that rule are checked.
-3. `src/lib/rules/config.test.ts` currently asserts "every rule is unverified and every clause is a TODO". Update that test when you verify a rule (it is there to stop a placeholder being mistaken for law).
+When reviewing a placeholder, check the applicable official text, edition and clause, the actual measurement
+definition, and any differences by occupancy or location before changing the rule defaults.
 
 ## Rule 1: Door clear width (`door-clear-width`)
 
@@ -26,7 +21,7 @@ For each row: find the clause in the official text, then fill in the clause numb
 
 | # | Item | Placeholder now | What to look up | Done |
 |---|---|---|---|---|
-| 2.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | Clause number that sets the minimum area of a habitable room. | [ ] |
+| 2.1 | `clauseRef` | `TODO: verify against UDCPR 2020 (Maharashtra)` | §9.2.1 leaves the ordinary room dimension to the owner. Use this check for project-specific requirements. | [x] |
 | 2.2 | `minAreaMm2` | `9000000` (9.0 m2) | The required minimum area, and its basis (net floor area, carpet area, including or excluding wall thickness). | [ ] |
 | 2.3 | One value for all rooms? | one value for every habitable room | Whether the minimum differs by room type (bedroom, living room, kitchen), by number of rooms in the dwelling, or by tenement/plot category. Also whether there is a minimum *width* as well as an area. | [ ] |
 | 2.4 | `habitableKeywords` | `bedroom, bed room, living, dining, drawing, study, family room, master` | The regulation's definition of "habitable room": which rooms it names. Adjust the list (and add local-language names used in your models). | [ ] |

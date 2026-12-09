@@ -9,6 +9,9 @@ import { evaluateGroundCoverageMax } from "./evaluators/ground-coverage-max";
 import { evaluateHabitableRoomMinArea } from "./evaluators/habitable-room-min-area";
 import { evaluateMinCeilingHeight } from "./evaluators/min-ceiling-height";
 import { evaluateStairRiserTread } from "./evaluators/stair-riser-tread";
+import { evaluateUdcprPlinth } from "./evaluators/udcpr-plinth";
+import { evaluateUdcprKitchenHeight, evaluateUdcprSanitaryHeight, evaluateUdcprSanitarySize } from "./evaluators/udcpr-rooms";
+import { evaluateUdcprStairRiserCount } from "./evaluators/udcpr-stair-riser-count";
 import { evaluateWindowFloorAreaRatio } from "./evaluators/window-floor-area-ratio";
 import type { RuleEvaluator } from "./types";
 
@@ -21,6 +24,11 @@ const EVALUATORS: Readonly<Record<string, RuleEvaluator>> = {
   "building-height-max": evaluateBuildingHeightMax,
   "fsi-max": evaluateFsiMax,
   "ground-coverage-max": evaluateGroundCoverageMax,
+  "udcpr-kitchen-height": evaluateUdcprKitchenHeight,
+  "udcpr-sanitary-height": evaluateUdcprSanitaryHeight,
+  "udcpr-sanitary-size": evaluateUdcprSanitarySize,
+  "udcpr-plinth": evaluateUdcprPlinth,
+  "udcpr-stair-riser-count": evaluateUdcprStairRiserCount,
 };
 
 export function getEvaluator(evaluatorId: string): RuleEvaluator | null {

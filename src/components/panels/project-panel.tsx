@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ProjectInfo } from "@/lib/domain/project";
-import { displayProjectField, parseProjectField, PROJECT_FIELDS, type ProjectField } from "@/lib/project-fields";
+import { displayProjectField, parseProjectField, PLINTH_CLEARANCE_FIELD, PROJECT_FIELDS, type ProjectField } from "@/lib/project-fields";
 
 interface ProjectPanelProps {
   project: ProjectInfo;
@@ -12,7 +12,7 @@ interface ProjectPanelProps {
   prefilled: readonly string[];
   /** Changing it re-mounts the fields so they show `project` again (after a prefill from a newly loaded file). */
   resetNonce: number;
-  onChange: (key: keyof ProjectInfo, value: number | null) => void;
+  onChange: <Key extends keyof ProjectInfo>(key: Key, value: ProjectInfo[Key]) => void;
 }
 
 /**
@@ -20,15 +20,35 @@ interface ProjectPanelProps {
  * missing value says "could not check" and names the field, instead of guessing.
  */
 export function ProjectPanel({ project, prefilled, resetNonce, onChange }: ProjectPanelProps) {
+  const datumId = useId();
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">
-        For the plot rules (height, FSI, ground coverage). IFC files rarely contain these. Leave a field empty if you do not know it.
-      </p>
-      {prefilled.length > 0 && <p className="text-xs text-muted-foreground">Filled in from the IFC file: {prefilled.join(", ")}.</p>}
-      {PROJECT_FIELDS.map((field) => (
-        <ProjectFieldInput key={`${field.key}|${resetNonce}`} field={field} value={project[field.key]} onChange={(value) => onChange(field.key, value)} />
-      ))}
+      <div className="space-y-1">
+        <Label htmlFor={datumId} className="text-sm font-normal">Plinth reference level</Label>
+        <select
+          id={datumId}
+          className="border-input dark:bg-input/30 focus-visible:ring-ring/50 h-9 w-full rounded-md border bg-transparent px-2 text-sm focus-visible:ring-[3px]"
+          value={project.plinthDatum ?? ""}
+          onChange={({ target: { value } }) => onChange("plinthDatum",
+            value === "ground" || value === "high-flood" ? value : null)}
+        >
+          <option value="">Select a reference level</option>
+          <option value="ground">Surrounding ground</option>
+          <option value="high-flood">High flood level</option>
+        </select>
+        <p className="text-xs text-muted-foreground">Use high flood level in flood-prone areas.</p>
+      </div>
+      {project.plinthDatum && (
+        <ProjectFieldInput key={`${project.plinthDatum}|${resetNonce}`} field={PLINTH_CLEARANCE_FIELD}
+          value={project.plinthClearanceMm ?? null} onChange={(value) => onChange("plinthClearanceMm", value)} />
+      )}
+      <details className="space-y-4">
+        <summary className="cursor-pointer text-sm font-medium">FSI, coverage and building height inputs</summary>
+        {prefilled.length > 0 && <p className="text-xs text-muted-foreground">Filled in from the IFC file: {prefilled.join(", ")}.</p>}
+        {PROJECT_FIELDS.map((field) => (
+          <ProjectFieldInput key={`${field.key}|${resetNonce}`} field={field} value={project[field.key] ?? null} onChange={(value) => onChange(field.key, value)} />
+        ))}
+      </details>
     </div>
   );
 }

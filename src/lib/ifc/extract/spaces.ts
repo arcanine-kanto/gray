@@ -38,10 +38,12 @@ export function extractSpaces(ctx: ExtractContext, windows: readonly Window[]): 
     if (!line) return [];
     const props = ctx.props.propsOf(id);
     const bounding = boundaries.get(id);
+    const longName = asString(line.LongName);
     const space: Space = {
       ...baseElement(ctx, id, line, "IfcSpace"),
       kind: "space",
-      classificationText: classificationText([asString(line.Name), asString(line.LongName), asString(line.ObjectType)]),
+      classificationText: classificationText([asString(line.Name), longName, asString(line.ObjectType)]),
+      roomUseLabel: longName ?? undefined,
       declaredNetFloorAreaMm2: pickQuantity(props, SPACE_QUANTITY_SETS, "NetFloorArea"),
       declaredHeightMm: pickQuantity(props, SPACE_QUANTITY_SETS, "Height"),
       declaredFinishCeilingHeightMm: pickQuantity(props, SPACE_QUANTITY_SETS, "FinishCeilingHeight"),

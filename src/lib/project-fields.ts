@@ -8,7 +8,7 @@ import type { ProjectInfo } from "@/lib/domain/project";
 import type { SiteDeclared } from "@/lib/domain/types";
 
 export interface ProjectField {
-  key: keyof ProjectInfo;
+  key: Exclude<keyof ProjectInfo, "plinthDatum" | "roomUses">;
   label: string;
   /** Shown after the input. */
   unit: string;
@@ -26,13 +26,24 @@ export const PROJECT_FIELDS: readonly ProjectField[] = [
   { key: "declaredHeightMm", label: "Building height", unit: "m", scale: 1000, min: 1, max: 1000, help: "Optional. As you measure it under the regulation; otherwise it is estimated from the 3D model." },
 ];
 
+export const PLINTH_CLEARANCE_FIELD: ProjectField = {
+  key: "plinthClearanceMm",
+  label: "Plinth above reference level",
+  unit: "m",
+  scale: 1000,
+  min: -100,
+  max: 100,
+  help: "Enter the difference from the survey or section. Use a negative value if the plinth is below the reference level.",
+};
+
 export type FieldInput = { ok: true; value: number | null } | { ok: false; error: string };
 
 /** What the user typed, in display units. Empty means "not entered" (null), which is valid: rules then say what is missing. */
 export function parseProjectField(text: string, field: ProjectField): FieldInput {
   const trimmed = text.trim().replace(/,/g, ".");
   if (trimmed === "") return { ok: true, value: null };
-  if (!/^\+?(\d+\.?\d*|\.\d+)$/.test(trimmed)) return { ok: false, error: "Enter a number, or leave it empty." };
+  const numberPattern = field.min < 0 ? /^[-+]?(\d+\.?\d*|\.\d+)$/ : /^\+?(\d+\.?\d*|\.\d+)$/;
+  if (!numberPattern.test(trimmed)) return { ok: false, error: "Enter a number, or leave it empty." };
   const shown = Number(trimmed);
   if (shown < field.min || shown > field.max) {
     const unit = field.unit ? ` ${field.unit}` : "";

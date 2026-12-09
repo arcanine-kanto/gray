@@ -4,7 +4,10 @@
  *
  * `null` = not entered. It is never guessed: a rule that needs a missing value reports the building as "could not check".
  */
+import type { RoomUses } from "./room-use";
 import type { Mm, Mm2 } from "./types";
+
+export type PlinthDatum = "ground" | "high-flood";
 
 export interface ProjectInfo {
   /** Plot area, from the 7/12 extract or the sanctioned layout. */
@@ -15,6 +18,11 @@ export interface ProjectInfo {
   heightLimitMm: Mm | null;
   /** The building height as the architect measures it under the regulation. Optional: it overrides the estimate from the model. */
   declaredHeightMm: Mm | null;
+  /** The surveyed reference level and the signed difference from it to the building plinth. */
+  plinthDatum?: PlinthDatum | null;
+  plinthClearanceMm?: Mm | null;
+  /** Reviewer-assigned uses keyed by express ID within the reviewed IFC file. */
+  roomUses?: RoomUses;
 }
 
 export const EMPTY_PROJECT: ProjectInfo = Object.freeze({ plotAreaMm2: null, permissibleFsi: null, heightLimitMm: null, declaredHeightMm: null });

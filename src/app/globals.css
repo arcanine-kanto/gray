@@ -88,3 +88,22 @@
     font-feature-settings: "calt" 0;
   }
 }
+
+.review-sheet {
+  display: none;
+}
+
+@media print {
+  @page { size: A4; margin: 16mm; }
+  html, body { background: white; color: black; }
+  body:has(.review-sheet) .app-screen { display: none; }
+  .review-sheet { display: block; color: #151515; font: 10pt/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .review-sheet header { padding-bottom: 10pt; border-bottom: 1px solid #888; }
+  .review-sheet h1 { font-size: 24pt; line-height: 1.15; margin: 5pt 0; }
+  .review-sheet h2 { font-size: 13pt; margin: 13pt 0 3pt; break-after: avoid; }
+  .review-sheet table { width: 100%; border-collapse: collapse; margin-top: 4pt; }
+  .review-sheet th, .review-sheet td { text-align: left; vertical-align: top; border-bottom: 1px solid #bbb; padding: 4pt; }
+  .review-sheet tr, .review-sheet .print-actions > li { break-inside: avoid; }
+  .review-sheet .print-actions > li { border-top: 1px solid #bbb; padding: 6pt 0; }
+  .review-sheet .print-disabled-rules { margin-top: 5pt; }
+}

@@ -1,6 +1,7 @@
+import { legacyScreeningRules } from "@/lib/rules/test-helpers";
 import { describe, expect, it } from "vitest";
 import { COMPLIANT_PROJECT, compliantModel, nonCompliantModel } from "@/lib/domain/fixtures/models";
-import { defaultRuleDefinitions, runRules, type Violation } from "@/lib/rules";
+import { runRules, type Violation } from "@/lib/rules";
 import { groupViolations, headlineSentence, resultsHeadline } from "./results-view";
 import { orderForTable } from "./violation-pins";
 
@@ -21,7 +22,7 @@ describe("groupViolations", () => {
 
 describe("resultsHeadline / headlineSentence", () => {
   it("counts elements and building failures separately, and says what to enter next", () => {
-    const report = runRules(nonCompliantModel(), defaultRuleDefinitions(), "t");
+    const report = runRules(nonCompliantModel(), legacyScreeningRules(), "t");
     const h = resultsHeadline(report, "800");
     expect(h).toMatchObject({ violations: 9, failingElements: 5, failingBuildingRules: [] }); // doors 22, 23; rooms 12, 13; stair 40
     expect(h.needsProjectDetails.map((n) => n.ruleName)).toEqual(["Building height", "FSI (floor space index)", "Ground coverage"]);
@@ -31,13 +32,13 @@ describe("resultsHeadline / headlineSentence", () => {
 
   it("names the plot rules the building fails", () => {
     const tight = { ...COMPLIANT_PROJECT, permissibleFsi: 0.1 };
-    const h = resultsHeadline(runRules(compliantModel(), defaultRuleDefinitions(), "t", tight), "800");
+    const h = resultsHeadline(runRules(compliantModel(), legacyScreeningRules(), "t", tight), "800");
     expect(headlineSentence(h)).toBe("The building as a whole fails FSI (floor space index).");
     expect(h.needsProjectDetails).toEqual([]);
   });
 
   it("says plainly when there is nothing", () => {
-    expect(headlineSentence(resultsHeadline(runRules(compliantModel(), defaultRuleDefinitions(), "t", COMPLIANT_PROJECT), "800"))).toBe(
+    expect(headlineSentence(resultsHeadline(runRules(compliantModel(), legacyScreeningRules(), "t", COMPLIANT_PROJECT), "800"))).toBe(
       "No violations found by the rules that could run.",
     );
   });

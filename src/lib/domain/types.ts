@@ -85,6 +85,8 @@ export interface Space extends ElementBase {
   kind: "space";
   /** Name, LongName and ObjectType joined, e.g. "A101 Foyer". Used to decide whether a room is habitable. */
   classificationText: string;
+  /** IFC long name when present, used to group spaces with the same room label. */
+  roomUseLabel?: string;
   /** Quantity "NetFloorArea" (Qto_SpaceBaseQuantities or BaseQuantities). */
   declaredNetFloorAreaMm2: Mm2 | null;
   /** Quantity "Height" (gross room height). */

@@ -17,13 +17,14 @@ interface UploadPanelProps {
   selected: SelectedFile | null;
   onSelect: (file: SelectedFile) => void;
   onClear: () => void;
+  disabled?: boolean;
 }
 
 /**
  * Picks an IFC file from disk (button, keyboard or drag-and-drop).
  * The file is only read in the browser: here we look at its first 64 bytes to sanity-check it.
  */
-export function UploadPanel({ selected, onSelect, onClear }: UploadPanelProps) {
+export function UploadPanel({ selected, onSelect, onClear, disabled }: UploadPanelProps) {
   const inputId = useId();
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -44,7 +45,7 @@ export function UploadPanel({ selected, onSelect, onClear }: UploadPanelProps) {
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file) void handleFile(file);
+    if (!disabled && file) void handleFile(file);
   }
 
   return (
@@ -72,6 +73,7 @@ export function UploadPanel({ selected, onSelect, onClear }: UploadPanelProps) {
           id={inputId}
           type="file"
           accept=".ifc"
+          disabled={disabled}
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -101,7 +103,7 @@ export function UploadPanel({ selected, onSelect, onClear }: UploadPanelProps) {
             </p>
             <p className="text-xs text-muted-foreground">{formatBytes(selected.size)}</p>
           </div>
-          <Button variant="ghost" size="icon" aria-label={`Remove ${selected.name}`} onClick={onClear}>
+          <Button variant="ghost" size="icon" aria-label={`Remove ${selected.name}`} onClick={onClear} disabled={disabled}>
             <X className="size-4" aria-hidden="true" />
           </Button>
         </div>

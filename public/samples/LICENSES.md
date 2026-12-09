@@ -9,3 +9,10 @@ The one bundled demo model is published under the **Creative Commons Attribution
 
 Other third-party files used only by the tests (not shipped): `src/lib/ifc/__fixtures__/third-party/LICENSES.md`.
 Some community files (e.g. the Schependomlaan dataset) are only licensed "for scientific and academic purposes", so they are not redistributed at all; their results are reported in `docs/PHASE-2-REPORT.md`.
+
+## Articuno all-rules house
+
+`all-rules-house.ifc` is original synthetic data created for Articuno. The generator is
+`scripts/generate-all-rules-ifc.py` and requires only Python 3. The house, plot, limits entered
+for the demo and survey difference are fictional. The file uses IFC4 with millimetre lengths
+and square-metre areas.

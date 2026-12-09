@@ -46,8 +46,8 @@ export interface RuleDefinition {
   /** Clause reference. Until verified by a person it reads "TODO: verify against ...". */
   clauseRef: string;
   /**
-   * False until a person has checked the clause reference AND every threshold against the official regulation text
-   * (see docs/TODO-VERIFY.md). The UI warns while any enabled rule is unverified.
+   * The numeric limits and clause were checked against the regulation edition in clauseRef.
+   * Coverage, measurement quality and applicability still depend on the project and the IFC evidence.
    */
   verified: boolean;
   severity: Severity;
@@ -95,6 +95,8 @@ export interface SkippedElement {
   reason: string;
   /** True when typing a value under Project details would let the rule run (the UI then points the user there). */
   needsProjectDetails?: boolean;
+  /** The reviewer can supply the room use in the Rooms panel. */
+  needsRoomUse?: boolean;
 }
 
 /** A remark about one element that is not a violation: how a value was obtained, or why some data was not trusted. */

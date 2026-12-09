@@ -1,6 +1,7 @@
+import { legacyScreeningRules } from "@/lib/rules/test-helpers";
 import { describe, expect, it } from "vitest";
 import { COMPLIANT_PROJECT, compliantModel, nonCompliantModel } from "@/lib/domain/fixtures/models";
-import { defaultRuleDefinitions, runRules } from "@/lib/rules";
+import { runRules } from "@/lib/rules";
 import type { ComplianceReport, RuleDefinition, Violation } from "@/lib/rules";
 import { CSV_COLUMNS, PLACEHOLDER_DISCLAIMER, buildJsonReport, exportFileName, toCsv, toJson } from "./index";
 
@@ -39,7 +40,7 @@ function parseCsv(text: string): string[][] {
 
 const NOW = "2026-03-04T10:00:00.000Z";
 const building = nonCompliantModel();
-const rules = defaultRuleDefinitions();
+const rules = legacyScreeningRules();
 const report = runRules(building, rules, NOW);
 const column = (name: (typeof CSV_COLUMNS)[number]) => CSV_COLUMNS.indexOf(name);
 

@@ -69,10 +69,10 @@ describe("word lists", () => {
 describe("immutable rule updates", () => {
   it("switches a rule on or off without touching the original", () => {
     const rules = defaultRuleDefinitions();
-    const next = withRuleEnabled(rules, "door-clear-width", false);
-    expect(next.find((r) => r.id === "door-clear-width")!.enabled).toBe(false);
-    expect(rules.find((r) => r.id === "door-clear-width")!.enabled).toBe(true);
-    expect(next.filter((r) => r.id !== "door-clear-width").every((r) => r.enabled)).toBe(true);
+    const next = withRuleEnabled(rules, "door-clear-width", true);
+    expect(next.find((r) => r.id === "door-clear-width")!.enabled).toBe(true);
+    expect(rules.find((r) => r.id === "door-clear-width")!.enabled).toBe(false);
+    expect(next.filter((r) => r.id !== "door-clear-width")).toEqual(rules.filter((r) => r.id !== "door-clear-width"));
   });
 
   it("changes one parameter and keeps the others", () => {

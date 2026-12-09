@@ -25,7 +25,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
   const title = info?.label ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
   const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
-    <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
+    <section id="selected-element-details" aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold break-words">{title}</h3>

@@ -7,7 +7,7 @@ import type { SelectedFile } from "./upload-panel";
 
 interface SamplesPanelProps {
   disabled: boolean;
-  onPick: (file: SelectedFile) => void;
+  onPick: (file: SelectedFile, scenario: SampleModel["scenario"]) => void;
   onError: (message: string) => void;
 }
 
@@ -19,7 +19,7 @@ export function SamplesPanel({ disabled, onPick, onError }: SamplesPanelProps) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
       const file = new File([blob], sample.file, { type: "application/octet-stream" });
-      onPick({ file, name: sample.file, size: file.size });
+      onPick({ file, name: sample.file, size: file.size }, sample.scenario);
     } catch {
       onError(`Could not download the sample "${sample.name}". Check your connection and try again.`);
     }
@@ -48,7 +48,7 @@ export function SamplesPanel({ disabled, onPick, onError }: SamplesPanelProps) {
       </ul>
       <p className="text-xs text-muted-foreground">
         <a href="/samples/LICENSES.md" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
-          Licence and source of the demo model
+          Demo model sources and licences
         </a>
       </p>
     </div>

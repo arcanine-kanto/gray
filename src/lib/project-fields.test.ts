@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_PROJECT } from "@/lib/domain/project";
-import { displayProjectField, parseProjectField, prefillFromSite, PROJECT_FIELDS } from "./project-fields";
+import { displayProjectField, parseProjectField, PLINTH_CLEARANCE_FIELD, prefillFromSite, PROJECT_FIELDS } from "./project-fields";
 
 const field = (key: string) => PROJECT_FIELDS.find((f) => f.key === key)!;
 
@@ -9,6 +9,11 @@ describe("parseProjectField", () => {
     expect(parseProjectField("250", field("plotAreaMm2"))).toEqual({ ok: true, value: 250_000_000 });
     expect(parseProjectField("24.5", field("heightLimitMm"))).toEqual({ ok: true, value: 24_500 });
     expect(parseProjectField("1,1", field("permissibleFsi"))).toEqual({ ok: true, value: 1.1 }); // decimal comma
+  });
+
+  it("accepts a zero or negative plinth elevation relative to the survey datum", () => {
+    expect(parseProjectField("0", PLINTH_CLEARANCE_FIELD)).toEqual({ ok: true, value: 0 });
+    expect(parseProjectField("-0.05", PLINTH_CLEARANCE_FIELD)).toEqual({ ok: true, value: -50 });
   });
 
   it("treats an empty field as 'not entered', which is valid", () => {
