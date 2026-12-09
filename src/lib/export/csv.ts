@@ -11,7 +11,7 @@
  * Format: RFC 4180 (comma separated, fields with comma / quote / line break quoted, quotes doubled, CRLF line ends), UTF-8.
  * Numbers use a dot as the decimal separator and no thousands separator, whatever the user's locale.
  */
-import { formatValue } from "@/lib/rules/format";
+import { describeSource, formatValue } from "@/lib/rules/format";
 import type { ComplianceReport, RuleDefinition, Violation } from "@/lib/rules/types";
 
 export const CSV_COLUMNS = [
@@ -85,7 +85,7 @@ export function toCsv(report: ComplianceReport, rules: readonly RuleDefinition[]
       v.comparison === "min" ? "at least" : "at most",
       display(v.measured, v.unit),
       display(v.required, v.unit),
-      v.valueSource === "ifc" ? "IFC" : "estimated from geometry",
+      describeSource(v.valueSource).csv,
       v.message,
     ];
   };

@@ -6,11 +6,11 @@
  */
 import type { ParamMeta, RuleDefinition } from "./types";
 
-type NumericKind = "mm" | "mm2" | "ratio" | "count" | "number";
+type NumericKind = "mm" | "mm2" | "ratio" | "factor" | "count" | "number";
 
 /** Multiply a stored value by this to get what the user sees. */
-const DISPLAY_SCALE: Record<NumericKind, number> = { mm: 1, mm2: 1e-6, ratio: 100, count: 1, number: 1 };
-const DISPLAY_UNIT: Record<NumericKind, string> = { mm: "mm", mm2: "m²", ratio: "%", count: "", number: "" };
+const DISPLAY_SCALE: Record<NumericKind, number> = { mm: 1, mm2: 1e-6, ratio: 100, factor: 1, count: 1, number: 1 };
+const DISPLAY_UNIT: Record<NumericKind, string> = { mm: "mm", mm2: "m²", ratio: "%", factor: "", count: "", number: "" };
 
 export const isNumericKind = (kind: ParamMeta["kind"]): kind is NumericKind => kind in DISPLAY_SCALE;
 

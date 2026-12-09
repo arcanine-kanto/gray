@@ -11,6 +11,7 @@
 import type { BuildingModel, Box3, ElementBase, Space } from "@/lib/domain/types";
 import { friendlyType } from "@/lib/rules/format";
 import { overlapsNear } from "@/lib/rules/evaluators/spatial";
+import { buildingSubject } from "@/lib/rules/evaluators/whole-building";
 
 export interface ElementInfo {
   id: string;
@@ -24,6 +25,9 @@ export interface ElementInfo {
   /** Where it is: "Level 1 · near A101 Foyer, A103 Kitchen". Empty when nothing is known. */
   where: string;
 }
+
+/** How the building appears in the results when a plot rule (height, FSI, coverage) reports on it. */
+export const WHOLE_BUILDING_LABEL = "Whole building";
 
 const NEAR_ROOM_TOLERANCE_MM = 300;
 const MAX_NEAR_ROOMS = 3;
@@ -122,6 +126,9 @@ export function indexElements(building: BuildingModel): Map<string, ElementInfo>
   }
   for (const flight of building.stairFlights) add(flight, labelFor(flight, flight.riserCount ? `${flight.riserCount} risers` : null), inside(flight));
   for (const wall of building.walls) add(wall, labelFor(wall, null), []);
+  // Plot rules (height, FSI, ground coverage) report against the building itself.
+  const whole = buildingSubject(building);
+  info.set(whole.id, { id: whole.id, name: whole.name, ifcType: "IfcBuilding", ifcGlobalId: whole.ifcGlobalId, storeyName: null, label: WHOLE_BUILDING_LABEL, where: "" });
   cache.set(building, info);
   return info;
 }

@@ -1,6 +1,7 @@
+import { legacyScreeningRules } from "@/lib/rules/test-helpers";
 import { describe, expect, it } from "vitest";
-import { compliantModel, nonCompliantModel } from "@/lib/domain/fixtures/models";
-import { defaultRuleDefinitions, runRules } from "@/lib/rules";
+import { COMPLIANT_PROJECT, compliantModel, nonCompliantModel } from "@/lib/domain/fixtures/models";
+import { runRules } from "@/lib/rules";
 import type { ComplianceReport, RuleDefinition, Violation } from "@/lib/rules";
 import { CSV_COLUMNS, PLACEHOLDER_DISCLAIMER, buildJsonReport, exportFileName, toCsv, toJson } from "./index";
 
@@ -39,7 +40,7 @@ function parseCsv(text: string): string[][] {
 
 const NOW = "2026-03-04T10:00:00.000Z";
 const building = nonCompliantModel();
-const rules = defaultRuleDefinitions();
+const rules = legacyScreeningRules();
 const report = runRules(building, rules, NOW);
 const column = (name: (typeof CSV_COLUMNS)[number]) => CSV_COLUMNS.indexOf(name);
 
@@ -62,7 +63,7 @@ describe("toCsv", () => {
     expect(rows[0]).toEqual([...CSV_COLUMNS]);
     const skipped = report.results.reduce((n, r) => n + r.skipped.length, 0);
     expect(report.violations.length).toBe(9);
-    expect(skipped).toBe(3);
+    expect(skipped).toBe(6); // 3 elements + the building for each of the 3 plot rules (no project details entered)
     expect(body).toHaveLength(report.violations.length + skipped);
     expect(body.every((r) => r.length === CSV_COLUMNS.length)).toBe(true);
   });
@@ -70,7 +71,7 @@ describe("toCsv", () => {
   it("writes violation rows first, then could_not_check rows, with numbers as plain numbers", () => {
     const outcomes = body.map((r) => r[column("outcome")]);
     expect(outcomes.filter((o) => o === "violation")).toHaveLength(9);
-    expect(outcomes.filter((o) => o === "could_not_check")).toHaveLength(3);
+    expect(outcomes.filter((o) => o === "could_not_check")).toHaveLength(6);
     expect(outcomes.lastIndexOf("violation")).toBeLessThan(outcomes.indexOf("could_not_check"));
     const first = body[0];
     expect(Number(first[column("measured")])).toBe(report.violations[0].measured);
@@ -193,6 +194,26 @@ describe("buildJsonReport / toJson", () => {
     const violations = JSON.parse(toJson({ ...input, describe: (id) => `Described ${id}` })).results.flatMap((r: { violations: unknown[] }) => r.violations);
     expect(violations.length).toBe(9);
     expect(violations.some(hasNull)).toBe(false);
+  });
+});
+
+describe("plot rules in the exports", () => {
+  it("JSON keeps the project details the rules ran with", () => {
+    const withProject = runRules(compliantModel(), rules, NOW, COMPLIANT_PROJECT);
+    const json = JSON.parse(toJson({ report: withProject, rules, building: compliantModel(), extraction: { counts: {} } }));
+    expect(json.project).toEqual({ plotAreaMm2: 200_000_000, permissibleFsi: 1, heightLimitMm: null, declaredHeightMm: null });
+  });
+
+  it("CSV names each value source, including a height entered by the user", () => {
+    const tall = runRules(compliantModel(), rules.map((r) => (r.id === "building-height-max" ? { ...r, params: { ...r.params, maxHeightMm: 1000 } } : r)), NOW, {
+      ...COMPLIANT_PROJECT,
+      declaredHeightMm: 2000,
+    });
+    const body = parseCsv(toCsv(tall, rules)).slice(1);
+    const heightRow = body.find((r) => r[column("rule_id")] === "building-height-max")!;
+    expect(heightRow[column("value_source")]).toBe("entered by user");
+    expect(heightRow[column("element_id")]).toBe("800");
+    expect(heightRow[column("measured_display")]).toBe("2,000 mm");
   });
 });
 

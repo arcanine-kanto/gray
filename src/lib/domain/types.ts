@@ -85,6 +85,8 @@ export interface Space extends ElementBase {
   kind: "space";
   /** Name, LongName and ObjectType joined, e.g. "A101 Foyer". Used to decide whether a room is habitable. */
   classificationText: string;
+  /** IFC long name when present, used to group spaces with the same room label. */
+  roomUseLabel?: string;
   /** Quantity "NetFloorArea" (Qto_SpaceBaseQuantities or BaseQuantities). */
   declaredNetFloorAreaMm2: Mm2 | null;
   /** Quantity "Height" (gross room height). */
@@ -132,6 +134,32 @@ export interface Wall extends ElementBase {
   isExternal: boolean | null;
 }
 
+export interface Slab extends ElementBase {
+  kind: "slab";
+  /** IfcSlab.PredefinedType, e.g. "FLOOR", "BASESLAB", "ROOF", "LANDING"; null if absent or NOTDEFINED. */
+  predefinedType: string | null;
+  /**
+   * The slab's underside in plan: flat triangles as x1,y1,x2,y2,x3,y3 (mm), from the faces on the slab's lowest plane.
+   * Kept so floor area can be measured as the area the slabs of a storey COVER (overlaps counted once): exporters often add a
+   * separate finish-layer slab on top of the structural one, and summing their areas would count the floor twice.
+   */
+  planTrianglesMm: number[];
+}
+
+/** The IfcBuilding: what whole-building results (height, FSI, coverage) are reported against. It has no mesh of its own. */
+export interface BuildingInfo {
+  id: string;
+  ifcGlobalId: string;
+  name: string;
+}
+
+/** Plot values the file declares in Pset_SiteCommon. Rare in practice (1 of our 5 samples); the user's entries win. */
+export interface SiteDeclared {
+  totalAreaMm2: Mm2 | null;
+  floorAreaRatio: number | null;
+  buildingHeightLimitMm: Mm | null;
+}
+
 export interface BuildingModel {
   fileName: string;
   /** e.g. "IFC2X3", "IFC4", "IFC4X3_ADD2". */
@@ -151,6 +179,15 @@ export interface BuildingModel {
   windows: Window[];
   stairFlights: StairFlight[];
   walls: Wall[];
+  slabs: Slab[];
+  /** The first IfcBuilding, or null if the file has none. */
+  building: BuildingInfo | null;
+  /**
+   * Bounds of every element that belongs to a storey (rooms and openings excluded), in the same coordinates as element bboxes.
+   * Site-level objects (terrain, trees) are not on a storey, so they do not inflate the building's height. Null if nothing qualifies.
+   */
+  buildingBounds: Box3 | null;
+  site: SiteDeclared;
 }
 
 /** One tracked field: how many elements of the entity lacked it. */

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { nonCompliantModel } from "@/lib/domain/fixtures/models";
-import { defaultRuleDefinitions } from "./config";
 import { runRules } from "./engine";
 import { indexReport } from "./findings";
-import { DOOR_AND_ROOM, rulesNamed } from "./test-helpers";
+import { DOOR_AND_ROOM, legacyScreeningRules, rulesNamed } from "./test-helpers";
 
 const report = runRules(nonCompliantModel(), rulesNamed(...DOOR_AND_ROOM), "t"); // rules 1 and 2 only: the all-rules view is tested below
 const index = indexReport(report);
@@ -44,7 +43,7 @@ describe("indexReport on the non-compliant fixture", () => {
 
 describe("indexReport edge cases", () => {
   it("an element failing two rules has two violations and status fail", () => {
-    const rules = defaultRuleDefinitions();
+    const rules = legacyScreeningRules();
     const door = rules.find((r) => r.id === "door-clear-width")!;
     const strict = { ...door, id: "door-clear-width-strict", name: "Strict", params: { ...door.params, minWidthMm: 1000 } };
     const multi = indexReport(runRules(nonCompliantModel(), [door, strict], "t"));
@@ -56,7 +55,7 @@ describe("indexReport edge cases", () => {
   });
 
   it("ignores a rule that errored", () => {
-    const rules = defaultRuleDefinitions();
+    const rules = legacyScreeningRules();
     rules[0].params.minWidthMm = "wide";
     const idx = indexReport(runRules(nonCompliantModel(), rules, "t"));
     expect(idx.evaluated.has("22")).toBe(false);
@@ -70,7 +69,7 @@ describe("indexReport edge cases", () => {
 });
 
 describe("indexReport with all five rules", () => {
-  const all = indexReport(runRules(nonCompliantModel(), defaultRuleDefinitions(), "t"));
+  const all = indexReport(runRules(nonCompliantModel(), legacyScreeningRules(), "t"));
 
   it("an element failing several rules lists each violation (room 12 fails area, ceiling height and window share)", () => {
     expect(all.evaluated.get("12")!.violations.map((v) => v.ruleId).sort()).toEqual(["habitable-room-min-area", "min-ceiling-height", "window-floor-area-ratio"]);

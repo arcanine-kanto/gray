@@ -1,7 +1,8 @@
+import { legacyScreeningRules } from "@/lib/rules/test-helpers";
 import { describe, expect, it } from "vitest";
 import { indexElements } from "@/lib/element-index";
 import { computeMeshMetrics } from "@/lib/ifc/geometry-dims";
-import { defaultRuleDefinitions, runRules } from "@/lib/rules";
+import { runRules } from "@/lib/rules";
 import { boxMesh, fixtureMeshes } from "./meshes";
 import { nonCompliantModel } from "./models";
 
@@ -31,13 +32,13 @@ describe("non-compliant fixture house with meshes", () => {
   });
 
   it("running the rules on it gives its nine planted violations on five elements", () => {
-    const report = runRules(demo.building, defaultRuleDefinitions(), "t");
+    const report = runRules(demo.building, legacyScreeningRules(), "t");
     expect(report.violations).toHaveLength(9);
     expect([...new Set(report.violations.map((v) => v.elementId))].sort()).toEqual(["12", "13", "22", "23", "40"]);
   });
 
   it("every violating element can be drawn (it has a mesh) so it can be highlighted", () => {
-    const report = runRules(demo.building, defaultRuleDefinitions(), "t");
+    const report = runRules(demo.building, legacyScreeningRules(), "t");
     const drawn = new Set([...demo.meshes, ...demo.spaceMeshes].map((m) => m.elementId));
     for (const v of report.violations) expect(drawn.has(v.elementId)).toBe(true);
   });

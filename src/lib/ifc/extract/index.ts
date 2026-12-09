@@ -8,8 +8,9 @@ import { asString } from "../ifc-values";
 import { buildPropertyIndex } from "../properties";
 import type { IfcReader } from "../reader";
 import { readProjectUnits } from "../units";
-import { extractDoors, extractStairFlights, extractStoreys, extractWalls, extractWindows } from "./building";
+import { extractDoors, extractSlabs, extractStairFlights, extractStoreys, extractWalls, extractWindows } from "./building";
 import { createStoreyLookup, FieldTracker, type ExtractContext } from "./context";
+import { extractBuildingInfo, extractSiteDeclared, storeyElementBounds } from "./site";
 import { extractSpaces } from "./spaces";
 
 export interface ExtractInput {
@@ -41,6 +42,7 @@ export function extractBuildingModel(input: ExtractInput): { building: BuildingM
   const spaces = extractSpaces(ctx, windows);
   const stairFlights = extractStairFlights(ctx);
   const walls = extractWalls(ctx);
+  const slabs = extractSlabs(ctx);
 
   const building: BuildingModel = {
     fileName: input.fileName,
@@ -53,6 +55,10 @@ export function extractBuildingModel(input: ExtractInput): { building: BuildingM
     windows,
     stairFlights,
     walls,
+    slabs,
+    building: extractBuildingInfo(reader),
+    buildingBounds: storeyElementBounds(input.meshes, ctx.storeyOf),
+    site: extractSiteDeclared(reader, ctx.props),
   };
 
   const counts: Record<string, number> = {
@@ -62,6 +68,7 @@ export function extractBuildingModel(input: ExtractInput): { building: BuildingM
     IfcWindow: windows.length,
     IfcStairFlight: stairFlights.length,
     IfcWall: walls.length,
+    IfcSlab: slabs.length,
   };
 
   const notes = [...units.notes];

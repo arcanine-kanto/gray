@@ -13,9 +13,9 @@ export class RuleConfigError extends Error {
 }
 
 const SEVERITIES: readonly Severity[] = ["error", "warning", "info"];
-const CATEGORIES: readonly RuleCategory[] = ["egress", "room-size", "height", "stairs", "light-ventilation", "fire-life-safety"];
+const CATEGORIES: readonly RuleCategory[] = ["egress", "room-size", "height", "stairs", "light-ventilation", "fire-life-safety", "planning"];
 const STANDARDS = ["UDCPR 2020", "NBC 2016"] as const;
-const META_KINDS = ["mm", "mm2", "ratio", "count", "number", "boolean", "text-list"] as const;
+const META_KINDS = ["mm", "mm2", "ratio", "factor", "count", "number", "boolean", "text-list"] as const;
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);

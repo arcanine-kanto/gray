@@ -1,20 +1,17 @@
 # BIM Code Compliance Checker
 
-A browser-based tool that checks an **IFC building model** against a configurable set of
-**Maharashtra building-code rules** (UDCPR 2020 as the primary standard, NBC 2016 for fire and
-life-safety), highlights every violation **in red in a 3D viewer**, and explains each one
-(measured value vs required value, rule, clause reference). Results can be exported as CSV / JSON.
+A browser-based tool that screens IFC building models against selected Maharashtra UDCPR clauses.
+It shows findings in the 3D viewer with measured values, limits, clause references and measurement sources.
+Results export to CSV or JSON.
 
-> **Status: v1 complete (Phase 8 of 8).** Load an IFC file (or try the built-in demo apartment) and the app checks five rules held as JSON data: door width,
-> habitable-room area, ceiling height, stair riser and tread, and window-to-floor ratio. Violations are red in the 3D viewer, each one explained (measured vs required, rule,
-> clause, where the number came from). Rules can be switched on or off and their thresholds edited live, and results export as CSV or JSON.
-> Documentation: [`docs/RULES.md`](docs/RULES.md) (what each rule does), [`docs/DECISIONS.md`](docs/DECISIONS.md) (why it is built this way),
-> [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md) (placeholders to verify), [`docs/PLAN.md`](docs/PLAN.md) and the phase reports ([2](docs/PHASE-2-REPORT.md), [3](docs/PHASE-3-REPORT.md), [4](docs/PHASE-4-REPORT.md), [5](docs/PHASE-5-REPORT.md), [6](docs/PHASE-6-REPORT.md), [7](docs/PHASE-7-REPORT.md)).
+The current UDCPR checks cover kitchen height, bathroom and WC height and dimensions, building plinth height,
+and riser count for applicable exit stair flights. The source is the Maharashtra Urban Development Department's
+UDCPR 2020 compilation updated **30 January 2025**. Confirm that the edition and clause apply to the project,
+including local provisions and later amendments. Greater Mumbai uses a separate code.
 
-> **Rule values are placeholders.** Thresholds and clause references in this project are *not*
-> verified against the regulation text. Each is tracked in [`docs/TODO-VERIFY.md`](docs/TODO-VERIFY.md)
-> and must be checked against the official UDCPR / NBC documents before the results are relied on.
-> Greater Mumbai (DCPR 2034) is out of scope.
+The original eight configurable checks remain available under **Optional checks with placeholder limits**.
+See the [rule and measurement guide](docs/RULES.md), the [remaining verification items](docs/TODO-VERIFY.md),
+and the [architecture decisions](docs/DECISIONS.md).
 
 ## Privacy by design
 
@@ -46,13 +43,63 @@ cross-origin HTTP headers are required.
 ## Using it
 
 1. **Model**: choose an `.ifc` file (up to 250 MB), drop one on the panel, or click the demo apartment. A progress bar shows the stages and **Cancel** stops loading at once.
-2. **Rules**: switch rules on or off, open one to edit its thresholds (areas in m², ratios in %). Results, colours and counts update immediately.
-3. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
+2. **Project details** — for the plinth check, select surrounding ground or high flood level as applicable and enter the surveyed difference in metres. Optional FSI, coverage and building-height inputs are available below.
+3. **Rules** — enable the exit stair check only when every exported stair flight is in scope. Export IFC spaces with meaningful names and dimensions. Use clear labels such as `Independent Bath`, `WC`, or `Bath + WC` so the size check can select the correct limit. Edit the placeholder limits only when you want a custom screen.
+4. **Results**: the 3D view shows the building in the model's own colours with only the flaws in **red**. Each flaw has a **numbered pin**, and the same number is beside its row in the table.
    Elements are described by what they are and where ("Door 762 × 2032 mm · Level 1 · near A101 Foyer"), not by the long exporter names, which stay as fine print. Click a pin or a row to see the measured value, the required value, the rule, the code reference and where the number came from. A pin drawn dashed is hidden inside the building:
    click its row (the view lowers the **Cut height** to reveal it) or drag the **Cut height** slider yourself to slice off the roof and upper floors. **Pass / fail** colours everything green or red instead.
-   Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results.
+   Plot-rule results (height, FSI, coverage) are about the **Whole building**: listed first, with no pin. *Building data* shows the building figures they use (height, floor area per storey, achieved FSI).
+   Elements that could not be checked, and why, are listed separately. **Export CSV / Export JSON** save the same results (the JSON includes the Project details).
 
-The demo is a real two-storey apartment (the buildingSMART Duplex). With the placeholder rules it shows 6 violations: four 762 mm doors and two stair flights.
+In the buildingSMART Duplex demo, choose **Surrounding ground** and enter **0.25 m** to see a plinth finding
+against the **0.30 m** minimum. Change the input to **0.30 m** to clear that finding. The demo's generic bathroom
+names and room volumes also illustrate where an IFC export needs more detail.
+
+## All-rules demo
+
+Choose **All-rules house** to load a synthetic two-storey IFC4 house and evaluate all 13 checks.
+The demo loads a 170 m² plot, permissible FSI of 1.00, a project height limit of 6.10 m and a
+plinth measurement of 0.25 m above surrounding ground. The eight optional placeholder checks
+are enabled for this demo. Loading a different model starts a new review.
+
+Use **Find** to locate a room or element by name, type, storey or IFC ID. **3D**, **Top** and
+**Front** reframe the building. The **Section cut** slider opens the building at a measured
+height above the model base. Turn on **Room volumes** to select individual spaces and use **Pins** to
+show or hide numbered findings. A selected element shows its measurements in the viewport,
+with **Review details** opening its full record. Use **Expand view** to give the model the
+full workspace.
+
+| Check | Deliberate example in the house |
+|---|---|
+| Kitchen height | Ground kitchen is 2.60 m against 2.75 m |
+| Bathroom and WC height | Combined room is 2.05 m against 2.10 m |
+| Bathroom and WC dimensions | Combined room is 0.95 m wide and 1.3775 m² against 1.00 m and 1.50 m² |
+| Building plinth | 0.25 m above surrounding ground against 0.30 m |
+| Exit stair risers | 16 risers against a maximum of 15 |
+| Door width | Bedroom door is 750 mm against the 800 mm placeholder |
+| Habitable room area | Ground bedroom is 7.8 m² against the 9 m² placeholder |
+| Minimum ceiling height | Ground bedroom is 2.35 m against the 2.40 m placeholder |
+| Stair riser and tread | 200 mm riser and 240 mm tread against 190 mm maximum and 250 mm minimum placeholders |
+| Window-to-floor ratio | Ground bedroom is about 8.2% against the 10% placeholder |
+| Building height | Model estimate of 6.35 m against the 6.10 m scenario limit |
+| FSI | About 1.10 against the entered 1.00 |
+| Ground coverage | About 56.5% against the 50% placeholder |
+
+The sample produces 18 findings and zero skipped checks at the original settings. It also
+contains spaces within the relevant limits, including the upstairs kitchen and the independent WC.
+To open the standalone IFC without the demo setup, enter the plinth measurement manually and
+enable the optional rules. [Download the IFC](public/samples/all-rules-house.ifc).
+
+## Walk through a review
+
+1. Load **Duplex apartment**. Open **Rooms** and assign both unresolved `Bathroom 1` spaces in one step if they share the same use. Use **Locate** to confirm a room in the viewer before assigning it.
+2. In **Project details**, select **Surrounding ground** and enter **0.25 m**. The **Review** queue shows the plinth under **Fix**, the estimated kitchen findings under **Verify on drawing**, and unfinished checks under **Missing input**.
+3. Add reviewer details and notes in **Review**. **Print review** opens the browser print dialog, where you can choose **Save as PDF**. The sheet includes measurements, clauses, model coverage, and room assignments even when the on-screen queue is filtered.
+4. **Save review** downloads a project file with the assignments, settings, and notes. Keep it with the original IFC. Use **Open saved review** to resume and select the matching IFC when prompted. Saved reviews match the original IFC by content, so renamed copies work. Save before switching models.
+
+The saved review contains project metadata and a fingerprint of the IFC. Keep it alongside the IFC, since the project file does not embed model geometry. Opening and saving reviews requires HTTPS or localhost for the browser’s file verification.
+
+For a pilot, use an IFC you have permission to use. Compare the app with a reviewer’s independent checks on dimensioned plans and sections, including the room-use classification. Record agreement, incorrect flags, unresolved checks, and time to a handoff.
 
 ## Deploy to Vercel
 
@@ -67,16 +114,17 @@ What has been verified without Vercel: a clean clone with `pnpm install --frozen
 
 ## Limitations
 
-- **Placeholder rule values** (see above): the results demonstrate the method, not legal compliance.
-- **Five rules only.** Corridor width, exit travel distance and natural-language rule creation are stretch items and are not built.
+- **Limited clause coverage.** This is a screening tool. Surveyed inputs, IFC measurement basis, and project-specific applicability require review.
+- Setbacks (needs a plot boundary), parking, NOC checklists, corridor width, exit travel distance and natural-language rule creation are not built.
+- **Plot figures are estimates.** Height includes parapets; floor area is gross (walls, shafts, balconies) with no UDCPR exclusions. Both err towards flagging, and messages say so.
 - **Data-dependent.** A rule can only check what the IFC contains. Missing values are reported as "could not check", and estimates from geometry are labelled as such (they can overstate door widths, stair risers and window areas).
 - **Performance:** the page stays responsive on large files, but a 43 MB model still needs about 10 s to load; the parse step shows no sub-progress. Measured only on synthetic large files and software rendering ([`docs/PHASE-7-REPORT.md`](docs/PHASE-7-REPORT.md)).
-- Room classification (habitable or not) is by room name, using editable keyword lists.
+- Room classification uses IFC space labels. Generic bathroom labels are insufficient to choose a size threshold.
 - One file at a time (if several are dropped, only the first is used).
 
 ## Demo model
 
-`public/samples/` holds one IFC file, the buildingSMART **Duplex apartment** (CC BY 4.0), offered in the left panel. Source and licence: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
+`public/samples/` holds the synthetic **All-rules house** and the buildingSMART **Duplex apartment** (CC BY 4.0). Source and licence: [`public/samples/LICENSES.md`](public/samples/LICENSES.md).
 Four more third-party files are used only by the tests and are not shipped: [`src/lib/ifc/__fixtures__/third-party/LICENSES.md`](src/lib/ifc/__fixtures__/third-party/LICENSES.md).
 
 ## Tech stack

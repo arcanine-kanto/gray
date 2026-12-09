@@ -1,7 +1,8 @@
-/** Storeys, doors, windows, stair flights and walls. Spaces are in spaces.ts (they need more). */
-import { IFCBUILDINGSTOREY, IFCDOOR, IFCSTAIRFLIGHT, IFCWALL, IFCWINDOW } from "web-ifc";
-import type { Door, StairFlight, Storey, Wall, Window } from "@/lib/domain/types";
-import { asBoolean, asNumber } from "../ifc-values";
+/** Storeys, doors, windows, stair flights, walls and slabs. Spaces are in spaces.ts (they need more). */
+import { IFCBUILDINGSTOREY, IFCDOOR, IFCSLAB, IFCSTAIRFLIGHT, IFCWALL, IFCWINDOW } from "web-ifc";
+import type { Door, Slab, StairFlight, Storey, Wall, Window } from "@/lib/domain/types";
+import { lowestPlaneTriangles } from "../geometry-dims";
+import { asBoolean, asNumber, asString } from "../ifc-values";
 import { tidy } from "../ifc-values";
 import { pickProperty } from "../properties";
 import { baseElement, trackBase, type ExtractContext } from "./context";
@@ -81,6 +82,29 @@ export function extractStairFlights(ctx: ExtractContext): StairFlight[] {
     ctx.track.record("IfcStairFlight", "TreadLength", flight.declaredTreadLengthMm !== null);
     trackBase(ctx, "IfcStairFlight", flight);
     return [flight];
+  });
+}
+
+/** Slab types whose underside is a floor that counts towards built-up area. Roofs and landings do not. */
+const FLOOR_SLAB_TYPES = new Set(["FLOOR", "BASESLAB"]);
+
+export function extractSlabs(ctx: ExtractContext): Slab[] {
+  return ctx.reader.idsOfType(IFCSLAB, true).flatMap((id) => {
+    const line = ctx.reader.line(id);
+    if (!line) return [];
+    const type = asString(line.PredefinedType)?.toUpperCase() ?? null;
+    const predefinedType = type === "NOTDEFINED" ? null : type;
+    const mesh = ctx.meshes.get(String(id));
+    const slab: Slab = {
+      ...baseElement(ctx, id, line, "IfcSlab"),
+      kind: "slab",
+      predefinedType,
+      // Only floor slabs are measured, so only they carry their outline (roof slabs can be large and are never needed).
+      planTrianglesMm: mesh && predefinedType !== null && FLOOR_SLAB_TYPES.has(predefinedType) ? lowestPlaneTriangles(mesh) : [],
+    };
+    ctx.track.record("IfcSlab", "PredefinedType", slab.predefinedType !== null);
+    trackBase(ctx, "IfcSlab", slab);
+    return [slab];
   });
 }
 

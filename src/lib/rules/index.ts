@@ -19,7 +19,8 @@ export type {
   ValueSource,
   Violation,
 } from "./types";
-export { describeClause, formatValue, friendlyType, limitWords } from "./format";
+export { describeClause, describeSource, formatValue, friendlyType, limitWords } from "./format";
 export { indexReport } from "./findings";
+export { buildingSubject } from "./evaluators/whole-building";
 export type { ElementFindings, ElementStatus, ReportIndex, RuleNote, SkippedNote } from "./findings";
 export { displayUnit, formatWordList, fromDisplay, isNumericKind, parseNumberInput, parseWordList, toDisplay, withRuleEnabled, withRuleParam } from "./param-editing";

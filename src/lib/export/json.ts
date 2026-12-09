@@ -41,6 +41,8 @@ export function buildJsonReport({ report, rules, building, extraction, describe 
       units: building.units,
       elementCounts: extraction.counts,
     },
+    /** What the user entered under Project details (plot area, permissible FSI...): the plot rules mean nothing without it. */
+    project: report.project,
     summary: report.summary,
     rules: rules.map((rule) => ({
       id: rule.id,

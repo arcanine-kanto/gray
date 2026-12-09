@@ -10,6 +10,7 @@ const COUNT_LABELS: [string, string][] = [
   ["IfcWindow", "Windows"],
   ["IfcStairFlight", "Stair flights"],
   ["IfcWall", "Walls"],
+  ["IfcSlab", "Slabs"],
 ];
 
 /** Status is shown as an icon AND a word, never colour alone. */

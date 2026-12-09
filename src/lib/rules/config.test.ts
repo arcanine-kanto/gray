@@ -21,18 +21,39 @@ const validRule = () => ({
 describe("shipped rules.config.json", () => {
   const rules = defaultRuleDefinitions();
 
-  it("loads and contains the five v1 rules", () => {
-    expect(rules.map((r) => r.id)).toEqual(["door-clear-width", "habitable-room-min-area", "min-ceiling-height", "stair-riser-tread", "window-floor-area-ratio"]);
+  it("loads the eight legacy rules and five UDCPR rules", () => {
+    expect(rules.map((r) => r.id)).toEqual([
+      "door-clear-width",
+      "habitable-room-min-area",
+      "min-ceiling-height",
+      "stair-riser-tread",
+      "window-floor-area-ratio",
+      "building-height-max",
+      "fsi-max",
+      "ground-coverage-max",
+      "udcpr-kitchen-height",
+      "udcpr-sanitary-height",
+      "udcpr-sanitary-size",
+      "udcpr-plinth",
+      "udcpr-stair-riser-count",
+    ]);
   });
 
   it("every rule points at a registered evaluator", () => {
     for (const rule of rules) expect(evaluatorIds()).toContain(rule.evaluatorId);
   });
 
-  it("is honest about being unverified: every clause is a TODO and every rule is marked unverified", () => {
+  it("only enables scoped UDCPR screening rules by default", () => {
+    expect(rules.filter((rule) => rule.enabled).map((rule) => rule.id)).toEqual([
+      "udcpr-kitchen-height", "udcpr-sanitary-height", "udcpr-sanitary-size", "udcpr-plinth",
+    ]);
     for (const rule of rules) {
-      expect(rule.clauseRef).toMatch(/^TODO: verify against (UDCPR 2020 \(Maharashtra\)|NBC 2016)$/);
-      expect(rule.verified).toBe(false);
+      if (rule.verified) {
+        expect(rule.clauseRef).toMatch(/^UDCPR 2020 \(30 Jan 2025\), §9\./);
+      } else {
+        expect(rule.clauseRef).toMatch(/^TODO: verify against (UDCPR 2020 \(Maharashtra\)|NBC 2016)$/);
+        expect(rule.enabled).toBe(false);
+      }
     }
   });
 

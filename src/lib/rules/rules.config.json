@@ -9,7 +9,7 @@
       "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
       "verified": false,
       "severity": "error",
-      "enabled": true,
+      "enabled": false,
       "params": {
         "minWidthMm": 800,
         "clearWidthDeductionMm": 0,
@@ -52,7 +52,7 @@
       "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
       "verified": false,
       "severity": "error",
-      "enabled": true,
+      "enabled": false,
       "params": {
         "minAreaMm2": 9000000,
         "habitableKeywords": [
@@ -128,7 +128,7 @@
       "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
       "verified": false,
       "severity": "error",
-      "enabled": true,
+      "enabled": false,
       "id": "min-ceiling-height",
       "name": "Minimum ceiling height",
       "description": "Every room must have at least the minimum height from floor to ceiling.",
@@ -181,7 +181,7 @@
       "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
       "verified": false,
       "severity": "error",
-      "enabled": true,
+      "enabled": false,
       "id": "stair-riser-tread",
       "name": "Stair riser height and tread depth",
       "description": "Each stair flight must not have risers higher than the maximum, nor treads shallower than the minimum.",
@@ -234,7 +234,7 @@
       "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
       "verified": false,
       "severity": "error",
-      "enabled": true,
+      "enabled": false,
       "id": "window-floor-area-ratio",
       "name": "Window-to-floor area ratio",
       "description": "In every habitable room the window area must be at least the minimum share of the floor area.",
@@ -318,6 +318,238 @@
         }
       ],
       "evaluatorId": "window-floor-area-ratio"
+    },
+    {
+      "id": "building-height-max",
+      "name": "Building height",
+      "description": "The building must not be taller than the maximum height, or than a stricter limit entered under Project details (e.g. from an airport height NOC).",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": false,
+      "params": {
+        "maxHeightMm": 15000,
+        "allowGeometryFallback": true
+      },
+      "paramMeta": [
+        {
+          "key": "maxHeightMm",
+          "label": "Maximum building height",
+          "kind": "mm",
+          "min": 0,
+          "max": 500000,
+          "step": 100,
+          "help": "PLACEHOLDER value: verify against the regulation. The real limit depends on road width, plot and location."
+        },
+        {
+          "key": "allowGeometryFallback",
+          "label": "Estimate the height from the 3D model when none is entered",
+          "kind": "boolean",
+          "help": "The estimate includes parapets and roof structures, so it can overstate the height."
+        }
+      ],
+      "evaluatorId": "building-height-max"
+    },
+    {
+      "id": "fsi-max",
+      "name": "FSI (floor space index)",
+      "description": "Built-up area divided by plot area must not exceed the permissible FSI entered under Project details.",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": false,
+      "params": {
+        "includeBasements": false
+      },
+      "paramMeta": [
+        {
+          "key": "includeBasements",
+          "label": "Count basement storeys in built-up area",
+          "kind": "boolean",
+          "help": "Off by default: basements used for parking or services are often excluded. Verify for your case."
+        }
+      ],
+      "evaluatorId": "fsi-max"
+    },
+    {
+      "id": "ground-coverage-max",
+      "name": "Ground coverage",
+      "description": "The ground storey's floor area divided by the plot area must not exceed the maximum share.",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "TODO: verify against UDCPR 2020 (Maharashtra)",
+      "verified": false,
+      "severity": "error",
+      "enabled": false,
+      "params": {
+        "maxCoverageRatio": 0.5
+      },
+      "paramMeta": [
+        {
+          "key": "maxCoverageRatio",
+          "label": "Maximum ground coverage",
+          "kind": "ratio",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "help": "PLACEHOLDER value (50%): verify whether UDCPR sets a percentage for this case at all."
+        }
+      ],
+      "evaluatorId": "ground-coverage-max"
+    },
+    {
+      "id": "udcpr-kitchen-height",
+      "name": "Kitchen height",
+      "description": "Screens spaces named Kitchen against 2.75 m from finished floor to the lowest slab underside. The upper-floor trap exception needs review on a section.",
+      "category": "height",
+      "standard": "UDCPR 2020",
+      "clauseRef": "UDCPR 2020 (30 Jan 2025), §9.3.2, p. 154",
+      "verified": true,
+      "severity": "warning",
+      "enabled": true,
+      "params": {
+        "minHeightMm": 2750
+      },
+      "paramMeta": [
+        {
+          "key": "minHeightMm",
+          "label": "Minimum height",
+          "kind": "mm",
+          "min": 1
+        }
+      ],
+      "evaluatorId": "udcpr-kitchen-height"
+    },
+    {
+      "id": "udcpr-sanitary-height",
+      "name": "Bathroom and WC height",
+      "description": "Screens bath, WC and combined rooms against 2.10 m from finished floor to the lowest slab underside.",
+      "category": "height",
+      "standard": "UDCPR 2020",
+      "clauseRef": "UDCPR 2020 (30 Jan 2025), §9.4.2, p. 154",
+      "verified": true,
+      "severity": "warning",
+      "enabled": true,
+      "params": {
+        "minHeightMm": 2100
+      },
+      "paramMeta": [
+        {
+          "key": "minHeightMm",
+          "label": "Minimum height",
+          "kind": "mm",
+          "min": 1
+        }
+      ],
+      "evaluatorId": "udcpr-sanitary-height"
+    },
+    {
+      "id": "udcpr-sanitary-size",
+      "name": "Bathroom and WC dimensions",
+      "description": "Name spaces Independent Bath, WC, or Bath + WC. Independent bath needs 1.00 × 1.20 m, WC needs 0.90 × 0.90 m, and a combined room needs 1.50 m² and 1.00 m minimum width.",
+      "category": "room-size",
+      "standard": "UDCPR 2020",
+      "clauseRef": "UDCPR 2020 (30 Jan 2025), §9.4.1(i)–(iii), p. 154",
+      "verified": true,
+      "severity": "warning",
+      "enabled": true,
+      "params": {
+        "bathWidthMm": 1000,
+        "bathLengthMm": 1200,
+        "wcSideMm": 900,
+        "combinedWidthMm": 1000,
+        "combinedAreaMm2": 1500000
+      },
+      "paramMeta": [
+        {
+          "key": "bathWidthMm",
+          "label": "Independent bath width",
+          "kind": "mm",
+          "min": 1
+        },
+        {
+          "key": "bathLengthMm",
+          "label": "Independent bath length",
+          "kind": "mm",
+          "min": 1
+        },
+        {
+          "key": "wcSideMm",
+          "label": "Independent WC side",
+          "kind": "mm",
+          "min": 1
+        },
+        {
+          "key": "combinedWidthMm",
+          "label": "Combined room width",
+          "kind": "mm",
+          "min": 1
+        },
+        {
+          "key": "combinedAreaMm2",
+          "label": "Combined room area",
+          "kind": "mm2",
+          "min": 1
+        }
+      ],
+      "evaluatorId": "udcpr-sanitary-size"
+    },
+    {
+      "id": "udcpr-plinth",
+      "name": "Building plinth height",
+      "description": "Minimum 0.30 m above surrounding ground, or 0.45 m above high flood level in flood-prone areas. Enter surveyed levels under Project details. Covered parking and garage requirements are separate.",
+      "category": "planning",
+      "standard": "UDCPR 2020",
+      "clauseRef": "UDCPR 2020 (30 Jan 2025), §9.1(i), p. 153",
+      "verified": true,
+      "severity": "error",
+      "enabled": true,
+      "params": {
+        "minAboveGroundMm": 300,
+        "minAboveHighFloodMm": 450
+      },
+      "paramMeta": [
+        {
+          "key": "minAboveGroundMm",
+          "label": "Minimum above surrounding ground",
+          "kind": "mm",
+          "min": 1
+        },
+        {
+          "key": "minAboveHighFloodMm",
+          "label": "Minimum above high flood level",
+          "kind": "mm",
+          "min": 1
+        }
+      ],
+      "evaluatorId": "udcpr-plinth"
+    },
+    {
+      "id": "udcpr-stair-riser-count",
+      "name": "Exit stair risers per flight",
+      "description": "An applicable exit stair flight may have at most 15 risers. Enable only if all IFC stair flights in the model are within §9.29.3 scope.",
+      "category": "stairs",
+      "standard": "UDCPR 2020",
+      "clauseRef": "UDCPR 2020 (30 Jan 2025), §9.29.3(v), p. 166",
+      "verified": true,
+      "severity": "error",
+      "enabled": false,
+      "params": {
+        "maxRisers": 15
+      },
+      "paramMeta": [
+        {
+          "key": "maxRisers",
+          "label": "Maximum risers",
+          "kind": "count",
+          "min": 1
+        }
+      ],
+      "evaluatorId": "udcpr-stair-riser-count"
     }
   ]
 }

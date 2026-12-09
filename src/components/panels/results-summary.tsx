@@ -1,34 +1,21 @@
-import { OctagonAlert } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { resultsHeadline } from "@/lib/results-view";
 import type { ComplianceReport } from "@/lib/rules";
 
-/** The headline numbers of a compliance run, plus any rule that could not run at all. */
-export function ResultsSummary({ report }: { report: ComplianceReport }) {
-  const { summary } = report;
-  const failedRules = report.results.filter((r) => r.error !== null);
-  const stats = [
-    { label: "Violations", value: summary.violations },
-    { label: "Elements checked", value: summary.elementsChecked },
-    { label: "Could not check", value: summary.skipped },
-    { label: "Not applicable", value: summary.notApplicable },
-  ];
+export function ResultsSummary({ report, wholeBuildingId, actions }: {
+  report: ComplianceReport;
+  wholeBuildingId: string;
+  actions: number;
+}) {
+  const { needsProjectDetails } = resultsHeadline(report, wholeBuildingId);
   return (
-    <div className="space-y-3">
-      <dl className="grid grid-cols-2 gap-2">
-        {stats.map((stat) => (
-          <div key={stat.label} className="rounded-md border p-2">
-            <dd className="text-xl font-semibold tabular-nums">{stat.value}</dd>
-            <dt className="text-xs text-muted-foreground">{stat.label}</dt>
-          </div>
-        ))}
-      </dl>
-      {failedRules.map((rule) => (
-        <Alert key={rule.ruleId} variant="destructive" role="alert">
-          <OctagonAlert className="size-4" aria-hidden="true" />
-          <AlertTitle>Rule &ldquo;{rule.ruleName}&rdquo; could not run</AlertTitle>
-          <AlertDescription>{rule.error}</AlertDescription>
-        </Alert>
-      ))}
+    <div className="space-y-1 rounded-md border p-3 text-sm" role="status">
+      <p className="font-semibold">{actions} open {actions === 1 ? "action" : "actions"}</p>
+      <p className="text-xs text-muted-foreground">{report.summary.rulesRun} rules run · {report.summary.elementsChecked} elements checked</p>
+      {needsProjectDetails.length > 0 && (
+        <a href="#project-details" className="text-xs font-medium underline underline-offset-2">
+          Enter project details for {needsProjectDetails.length} pending {needsProjectDetails.length === 1 ? "check" : "checks"}
+        </a>
+      )}
     </div>
   );
 }

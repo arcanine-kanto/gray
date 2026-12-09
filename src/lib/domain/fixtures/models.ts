@@ -5,8 +5,9 @@
  * which the tests assert and which is the guaranteed failing case for demos. All values are in millimetres / mm^2.
  * The thresholds the expectations refer to are the PLACEHOLDERS in rules.config.json, not verified regulation values.
  */
+import type { ProjectInfo } from "../project";
 import type { BuildingModel } from "../types";
-import { makeDoor, makeSpace, makeStairFlight, makeStorey, makeWall, makeWindow, type BoxSpec } from "./builders";
+import { makeDoor, makeSlab, makeSpace, makeStairFlight, makeStorey, makeWall, makeWindow, type BoxSpec } from "./builders";
 
 const GROUND = 1; // storey ids
 const FIRST = 2;
@@ -29,6 +30,10 @@ function emptyModel(fileName: string): BuildingModel {
     windows: [],
     stairFlights: [],
     walls: [makeWall(900, { name: "South wall", storeyId: String(GROUND), isExternal: true, box: { x: 0, y: -200, z: 0, dx: 11000, dy: 200, dz: 2700 } })],
+    slabs: [],
+    building: { id: "800", ifcGlobalId: "GID-800", name: "Mock house" },
+    buildingBounds: null,
+    site: { totalAreaMm2: null, floorAreaRatio: null, buildingHeightLimitMm: null },
   };
 }
 
@@ -52,8 +57,14 @@ export function compliantModel(): BuildingModel {
   model.stairFlights = [
     makeStairFlight(40, { name: "Main stair", storeyId: s, riserCount: 16, declaredRiserHeightMm: 175, declaredTreadLengthMm: 250, box: { x: 9100, y: 0, z: 0, dx: 4000, dy: 1000, dz: 2800 } }),
   ];
+  // Whole-building data for the plot rules: a 77 m2 ground slab, and fabric from z = 0 (the wall base) up to 3000 mm.
+  model.slabs = [makeSlab(60, { name: "Ground slab", storeyId: s, box: { x: 0, y: 0, z: -150, dx: 11000, dy: 7000, dz: 150 } })];
+  model.buildingBounds = { min: { x: 0, y: -200, z: -150 }, max: { x: 13100, y: 7000, z: 3000 } };
   return model;
 }
+
+/** Project details under which `compliantModel()` passes the plot rules too: FSI 77 / 200 = 0.385, coverage 38.5%, height 3 m. */
+export const COMPLIANT_PROJECT: ProjectInfo = Object.freeze({ plotAreaMm2: 200_000_000, permissibleFsi: 1, heightLimitMm: null, declaredHeightMm: null });
 
 /**
  * The deliberately failing house. `NON_COMPLIANT_EXPECTATIONS` lists what each rule must say about it.

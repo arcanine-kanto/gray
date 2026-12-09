@@ -11,8 +11,8 @@ export function PlaceholderBanner({ rules }: { rules: readonly RuleDefinition[] 
       <TriangleAlert className="size-4" aria-hidden="true" />
       <AlertTitle>Placeholder values: not legal advice</AlertTitle>
       <AlertDescription>
-        {unverified.length === rules.filter((r) => r.enabled).length ? "All rules use" : `${unverified.length} rule(s) use`} thresholds and clause references not yet checked against UDCPR 2020 / NBC 2016. See
-        docs/TODO-VERIFY.md.
+        {unverified.length === rules.filter((r) => r.enabled).length ? "All rules use" : `${unverified.length} rule(s) use`} thresholds and code references not yet checked against UDCPR 2020 /
+        NBC 2016. The results show how the check works; do not rely on them for an approval. Such rules are marked &ldquo;Placeholder&rdquo; under 3. Rules.
       </AlertDescription>
     </Alert>
   );

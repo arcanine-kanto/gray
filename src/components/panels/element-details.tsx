@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ElementInfo } from "@/lib/element-index";
-import { describeClause, formatValue, friendlyType, limitWords, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
+import { describeClause, describeSource, formatValue, friendlyType, limitWords, type ElementFindings, type RuleNote, type SkippedNote } from "@/lib/rules";
 import { SeverityLabel } from "./violations-table";
 
 interface ElementDetailsProps {
@@ -25,7 +25,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
   const title = info?.label ?? `${type ? friendlyType(type) : "Element"} #${elementId}`;
   const nothing = !findings && skipped.length === 0 && notApplicable.length === 0 && notes.length === 0;
   return (
-    <section aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
+    <section id="selected-element-details" aria-label="Selected element" className="space-y-3 rounded-md border bg-card p-3 text-card-foreground">
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold break-words">{title}</h3>
@@ -64,7 +64,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
             <strong>{formatValue(violation.required, violation.unit)}</strong>.
           </p>
           <p className="text-xs text-muted-foreground">
-            {violation.valueSource === "ifc" ? "Value is written in the IFC file." : "Estimated from the 3D model, not read from the IFC file."}
+            {describeSource(violation.valueSource).sentence}
           </p>
           <p className="text-xs text-muted-foreground">Code reference: {describeClause(violation.clauseRef).text}</p>
           <details className="text-xs text-muted-foreground">
@@ -80,7 +80,7 @@ export function ElementDetails({ elementId, info, meshType, findings, skipped, n
         </p>
       ))}
       {findings?.estimated && (
-        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D model, because the IFC file has no usable value for it.</p>
+        <p className="text-xs text-muted-foreground">At least one check used a value estimated from the 3D model, not one written in the IFC file or entered by you.</p>
       )}
 
       {notes.map((note, index) => (

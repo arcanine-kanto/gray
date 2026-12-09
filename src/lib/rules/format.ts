@@ -3,7 +3,7 @@ export const formatMm = (mm: number): string => `${Math.round(mm).toLocaleString
 export const formatArea = (mm2: number): string => `${(mm2 / 1_000_000).toFixed(2)} m²`;
 
 /** A value in the unit a rule reports it in, for tables and details. */
-export function formatValue(value: number, unit: "mm" | "mm2" | "ratio" | "count"): string {
+export function formatValue(value: number, unit: "mm" | "mm2" | "ratio" | "factor" | "count"): string {
   switch (unit) {
     case "mm":
       return formatMm(value);
@@ -11,6 +11,8 @@ export function formatValue(value: number, unit: "mm" | "mm2" | "ratio" | "count
       return formatArea(value);
     case "ratio":
       return `${(value * 100).toFixed(1)}%`;
+    case "factor":
+      return value.toFixed(2);
     case "count":
       return String(Math.round(value));
   }
@@ -22,6 +24,18 @@ export const isBelow = (measured: number, minimum: number): boolean => measured 
 
 /** A measured value counts as exceeding a maximum only if it is above it by more than rounding noise. */
 export const isAbove = (measured: number, maximum: number): boolean => measured - EPSILON > maximum;
+
+/** Where a value came from, in words: a short badge, a sentence for details, and the CSV wording (kept stable for spreadsheets). */
+export function describeSource(source: "ifc" | "geometry" | "user"): { badge: string; sentence: string; csv: string } {
+  switch (source) {
+    case "ifc":
+      return { badge: "From file", sentence: "Value is written in the IFC file.", csv: "IFC" };
+    case "geometry":
+      return { badge: "Estimated", sentence: "Estimated from the 3D model, not read from the IFC file.", csv: "estimated from geometry" };
+    case "user":
+      return { badge: "Entered", sentence: "Entered under Project details.", csv: "entered by user" };
+  }
+}
 
 /** "at least" / "at most": how a limit reads in a sentence. */
 export const limitWords = (comparison: "min" | "max"): string => (comparison === "min" ? "at least" : "at most");
